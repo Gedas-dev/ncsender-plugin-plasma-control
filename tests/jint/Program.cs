@@ -1,0 +1,78 @@
+// Runs plugin/commands.js in Jint, the engine ncSender runs plugins in, with
+// ncSender's 100 MB allocation limit, on the largest programs the plugin
+// still reads. Fails if any call goes over the limit or changes the program.
+// Usage: dotnet run -c Release --project tests/jint
+using System.Diagnostics;
+using System.Text.RegularExpressions;
+using Jint;
+using Jint.Native;
+using Jint.Runtime.Interop;
+
+var root = AppContext.GetData("PluginRoot") as string ?? FindRoot();
+var src = File.ReadAllText(Path.Combine(root, "plugin", "commands.js"));
+src = Regex.Replace(src, @"^export\s*\{[^}]*\}\s*;?\s*$", "", RegexOptions.Multiline);
+int failed = 0;
+
+string Program(string kind, int lines)
+{
+    var l = new List<string>();
+    switch (kind)
+    {
+        case "arcs": l.Add("M3"); for (int i = 0; l.Count < lines - 1; i++) l.Add($"G2 X{100 + i % 50}.4567 Y{200 + i % 70}.5678 I-12.3456 J7.8901 F1234.5"); l.Add("M5"); break;
+        case "short": l.Add("M3"); l.Add("G1 F2000"); for (int i = 0; l.Count < lines - 1; i++) l.Add("X" + (i % 9)); l.Add("M5"); break;
+        default: l.Add("G21 G90"); for (int i = 0; l.Count < lines - 6; i++) l.AddRange(new[] { $"G0 X{i} Y5", "M3", $"G1 X{i + 1} Y5 F2000", $"G2 X{i + 1} Y7 I0 J1", $"G1 X{i} Y7", "M5" }); break;
+    }
+    return string.Join("\n", l);
+}
+
+void Case(string name, string text, long maxMs = 10000)
+{
+    var engine = new Engine(o => { o.LimitMemory(100_000_000); o.Strict(false); });
+    string? stored = null;
+    engine.Execute("var pluginContext = {};");
+    var ctx = engine.GetValue("pluginContext").AsObject();
+    var storage = new JsObject(engine);
+    storage.Set("get", new ClrFunction(engine, "get", (_, _) => stored is null ? JsValue.Null : new Jint.Native.Json.JsonParser(engine).Parse(stored)));
+    storage.Set("set", new ClrFunction(engine, "set", (_, a) => { stored = new Jint.Native.Json.JsonSerializer(engine).Serialize(a[0]).AsString(); return JsBoolean.True; }));
+    ctx.Set("storage", storage);
+    engine.Execute(src);
+    engine.SetValue("__t", text);
+    var lines = text.Split('\n').Length;
+    var half = new JsNumber(0.5);
+    engine.SetValue("__ls", engine.Intrinsics.Array.Construct(Enumerable.Repeat((JsValue)half, lines).ToArray()));
+    engine.Execute("pluginContext.getProgram = function(){ return { text: __t, lineSec: __ls, stamp: '1' }; }; pluginContext.getServerState = function(){ return { machineStatus: 'Idle', jobStatus: 'completed', line: 0 }; };");
+    try
+    {
+        var sw = Stopwatch.StartNew();
+        var same = engine.Evaluate("onGcodeProgramLoad(__t, { filename: 'big.nc' }, buildInitialConfig({})) === __t").AsBoolean();
+        var t1 = sw.ElapsedMilliseconds; sw.Restart();
+        engine.Evaluate("onAfterJobEnd({})");
+        var t2 = sw.ElapsedMilliseconds; sw.Restart();
+        var ok = engine.Evaluate("onRequest({ action: 'check' }).ok").AsBoolean();
+        var t3 = sw.ElapsedMilliseconds;
+        var pass = same && ok && t1 <= maxMs && t2 <= maxMs && t3 <= maxMs;
+        if (!pass) failed++;
+        Console.WriteLine($"{(pass ? "ok  " : "FAIL")} {name}: {lines} lines, load {t1} ms, job end {t2} ms, window check {t3} ms");
+    }
+    catch (Exception e)
+    {
+        failed++;
+        Console.WriteLine($"FAIL {name}: {e.GetType().Name}: {e.Message}");
+    }
+}
+
+Case("ordinary program at the line limit", Program("mix", 40000));
+Case("long arc lines at the line limit", Program("arcs", 40000));
+Case("short lines at the line limit", Program("short", 40000));
+Case("just over the line limit (not read, and quickly)", Program("arcs", 40010), 300);
+Case("a million short lines (not read, and quickly)", Program("short", 1000000), 300);
+Case("a small program", Program("mix", 200));
+Console.WriteLine(failed == 0 ? "\nall Jint checks passed" : $"\n{failed} Jint checks failed");
+return failed == 0 ? 0 : 1;
+
+static string FindRoot()
+{
+    var d = new DirectoryInfo(AppContext.BaseDirectory);
+    while (d is not null && !File.Exists(Path.Combine(d.FullName, "plugin", "commands.js"))) d = d.Parent;
+    return d?.FullName ?? throw new Exception("plugin/commands.js not found");
+}

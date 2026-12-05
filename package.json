@@ -1,0 +1,15 @@
+{
+  "name": "ncsender-plugin-plasma-control",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Plasma Control for ncSender: tests and tools. The plugin itself is the plugin/ folder.",
+  "license": "GPL-3.0",
+  "scripts": {
+    "test": "node tests/plasma.test.cjs",
+    "e2e": "node tests/e2e/run_e2e.mjs",
+    "gif": "node tests/e2e/record_gif.mjs"
+  },
+  "devDependencies": {
+    "acorn": "^8.15.0"
+  }
+}

@@ -1,0 +1,517 @@
+/* Tests for Plasma Control: plugin/commands.js run the way ncSender runs it,
+   the window's core logic (the PC-CORE block of plugin/config.html), and
+   checks across the plugin files. Usage: node tests/plasma.test.cjs */
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const assert = require('assert');
+
+const ROOT = path.join(__dirname, '..');
+const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
+const COMMANDS = read('plugin/commands.js');
+const HTML = read('plugin/config.html');
+const MANIFEST = JSON.parse(read('plugin/manifest.json'));
+
+let passed = 0;
+function test(name, fn) {
+  try { fn(); passed++; console.log('ok   ' + name); }
+  catch (e) { console.log('FAIL ' + name + '\n     ' + (e && e.stack || e)); process.exitCode = 1; }
+}
+const plain = (o) => JSON.parse(JSON.stringify(o));
+
+// commands.js as ncSender loads it: the export line stripped, run as a script.
+function plugin(opts = {}) {
+  let store = opts.storage === undefined ? null : plain(opts.storage);
+  const notices = [];
+  const state = Object.assign({ machineStatus: 'Idle', jobStatus: 'completed', line: 0 }, opts.state || {});
+  const program = opts.program === undefined ? null : opts.program;
+  const ctx = {
+    pluginContext: {
+      storage: { get: () => (store === null ? null : plain(store)), set: (v) => { store = plain(v); return true; } },
+      getServerState: () => state,
+      getProgram: () => program,
+      showNotice: (t, m, d) => notices.push({ t, m, d }),
+      log: () => { throw new Error('pluginContext.log must never be called'); }
+    }
+  };
+  if (opts.brokenStorage) ctx.pluginContext.storage = { get: () => { throw new Error('disk'); }, set: () => { throw new Error('disk'); } };
+  vm.createContext(ctx);
+  vm.runInContext(COMMANDS.replace(/^export\s*\{[^}]*\}\s*;?\s*$/m, ''), ctx);
+  return { ctx, notices, state, store: () => store };
+}
+
+const core = /\/\* PC-CORE-START[\s\S]*?\/\* PC-CORE-END \*\//.exec(HTML);
+assert(core, 'config.html has a PC-CORE block');
+const sandbox = {};
+vm.runInNewContext(core[0] + '\nthis.PC = PC;', sandbox);
+const PC = sandbox.PC;
+
+const PROGRAM = [
+  'G21 G90', 'G0 X10 Y10', 'M3 S1000', 'G1 X110 Y10 F1300', 'G1 X110 Y60', 'G1 X10 Y60', 'G1 X10 Y10', 'M5',
+  'G0 X60 Y35', 'M3', 'G2 X60 Y35 I10 J0', 'M5', 'G0 X0 Y0', 'M30'
+].join('\n');
+
+// ---------- files ----------
+
+test('commands.js is ES5, never logs through the plugin context, exports its hooks', () => {
+  const acorn = require('acorn');
+  acorn.parse(COMMANDS.replace(/^export\s*\{[^}]*\}\s*;?\s*$/m, ''), { ecmaVersion: 5 });
+  assert(!/(ctx|pluginContext)\.log\(/.test(COMMANDS));
+  assert(!/(ctx|pluginContext)\.log\(/.test(read('plugin/index.js')));
+  for (const fn of ['buildInitialConfig', 'onGcodeProgramLoad', 'onAfterJobEnd', 'onRequest', 'onSettingsApplied']) {
+    assert(new RegExp('export \\{[^}]*\\b' + fn + '\\b').test(COMMANDS), fn + ' exported');
+  }
+  // ncSender strips exactly this line; anything after it would break loading.
+  assert(/export \{[^}]*\};?\s*$/.test(COMMANDS));
+});
+
+test('manifest: id, version, events, entry files and the window are in place', () => {
+  assert.strictEqual(MANIFEST.id, 'com.gedasdev.plasmacontrol');
+  assert(/^\d+\.\d+\.\d+(-beta\.\d+)?$/.test(MANIFEST.version));
+  assert.deepStrictEqual(MANIFEST.events.slice().sort(), ['onAfterJobEnd', 'onGcodeProgramLoad']);
+  for (const f of [MANIFEST.commands, MANIFEST.configUi, MANIFEST.entry, MANIFEST.icon]) assert(fs.existsSync(path.join(ROOT, 'plugin', f)), f);
+  assert.strictEqual(MANIFEST.toolMenu[0].clientOnly, true);
+  const [a, b, c] = MANIFEST.minAppVersion.split('.').map(Number);
+  assert(a > 2 || (a === 2 && (b > 0 || c >= 225)), 'minAppVersion at least 2.0.225 (onRequest, getProgram, storage)');
+  assert.deepStrictEqual(MANIFEST.permissions, [], 'no network or files permission is needed');
+});
+
+test('one version everywhere: manifest, code, README, release notes, registry entry', () => {
+  const v = MANIFEST.version;
+  assert(COMMANDS.includes("var PC_VERSION = '" + v + "'"), 'PC_VERSION');
+  assert(read('README.md').includes('**Version ' + v + '**'), 'README');
+  assert.strictEqual(JSON.parse(read('docs/registry-entry.json')).version, v, 'registry entry');
+  const notes = read('latest_release.md');
+  assert(notes.startsWith("## What's Changed"), 'release notes start like ncSender\'s');
+  assert(!/`|\| ---|✅|🔥/.test(notes), 'release notes have no backticks, tables or emoji');
+  for (const m of notes.matchAll(/\bv?(\d+\.\d+\.\d+)\b/g)) assert.strictEqual(m[1], v, 'version named in the notes');
+  for (const pic of read('README.md').matchAll(/\]\((docs\/[^)]+|plugin\/[^)]+|icon\.png)\)/g)) assert(fs.existsSync(path.join(ROOT, pic[1])), 'README picture ' + pic[1]);
+});
+
+test('the window uses the plugin id from the manifest and never starts a job', () => {
+  assert(HTML.includes("var PLUGIN_ID = '" + MANIFEST.id + "'"));
+  assert(!/\/api\/gcode-job['"]/.test(HTML), 'no call to start a job');
+  assert(!/\balert\(|\bconfirm\(|\bprompt\(/.test(HTML), 'no browser dialogs');
+  assert(!/(^|[^.\w])(M0*3|M0*4)\b/.test(HTML.replace(/<[^>]*>/g, '').replace(/'[^'\n]*'|"[^"\n]*"/g, '')), 'no torch-on command in the window code');
+});
+
+// ---------- settings ----------
+
+test('settings: empty, missing and nonsense settings give safe defaults', () => {
+  const { ctx } = plugin();
+  for (const raw of [undefined, null, {}, 'x', 42, { materials: 'no', probe: 7, selectedMaterialId: {}, checkOnLoad: 'x' }, { materials: [] }, { materials: [null, { feed: 'x' }] }, { materials: { length: 3 } }]) {
+    const c = ctx.buildInitialConfig(raw);
+    assert.strictEqual(c.materials.length, 5);
+    assert.strictEqual(c.selectedMaterialId, 'ms-3');
+    assert.strictEqual(c.checkOnLoad, true);
+    assert.strictEqual(c.noticeOnLoad, false, 'notices are off by default');
+    assert.deepStrictEqual(plain(c.probe), { feed: 300, distance: 50, switchOffset: 0, retract: 10 });
+  }
+});
+
+test('settings: saved materials load unchanged, bad ones are dropped, ids stay unique', () => {
+  const { ctx } = plugin();
+  const saved = {
+    machineName: 'Table', selectedMaterialId: 'ss-2',
+    materials: [
+      { id: 'ss-2', group: 'Stainless', thickness: 2, amps: 30, pierceHeight: 3, pierceDelay: 0.2, cutHeight: 1, feed: 3000, kerf: 1.2, cutVolts: 110, thc: false },
+      { id: 'ss-2', group: 'Stainless', thickness: 3, amps: 40, pierceHeight: 3, pierceDelay: 0.3, cutHeight: 1, feed: 2000, kerf: 1.3, cutVolts: null, thc: true },
+      { id: 'bad', group: 'X', feed: 'fast' }, null, 'x', { id: 'neg', pierceHeight: -1, pierceDelay: 0, cutHeight: 1, feed: 100 }
+    ],
+    probe: { feed: 200, distance: 30, switchOffset: 1.5, retract: 12 }
+  };
+  const c = plain(ctx.buildInitialConfig(saved));
+  assert.strictEqual(c.materials.length, 2);
+  assert.deepStrictEqual(c.materials[0], saved.materials[0]);
+  assert.notStrictEqual(c.materials[1].id, c.materials[0].id);
+  assert.strictEqual(c.selectedMaterialId, 'ss-2');
+  assert.deepStrictEqual(c.probe, saved.probe);
+  assert.strictEqual(c.machineName, 'Table');
+  // A save of what the window holds loads back the same.
+  assert.deepStrictEqual(plain(ctx.buildInitialConfig(plain(c))), c);
+});
+
+// ---------- material line ----------
+
+test('material line: LinuxCNC temporary material grblHAL reads, kept lower-case by ncSender', () => {
+  const { ctx } = plugin();
+  const m = ctx.buildInitialConfig({}).materials[1];
+  const line = ctx.materialLine(m);
+  assert.strictEqual(line, '(o=0,ph=3.8,pd=0.6,ch=1.5,fr=1300,kw=1.6,ca=45,th=1,na=[Mild steel 6 mm])');
+  assert(line.includes('['), 'a "[" keeps ncSender from upper-casing the line');
+  assert(line.length < 120);
+  const odd = Object.assign({}, m, { group: 'Weird, (name) é', thc: false, kerf: 0, amps: 0, cutVolts: 118.25 });
+  const l2 = ctx.materialLine(odd);
+  assert(!/[(),][^,]*\(/.test(l2.slice(1, -1)), 'no brackets inside');
+  assert.strictEqual((l2.match(/\(/g) || []).length, 1);
+  assert.strictEqual((l2.match(/\)/g) || []).length, 1);
+  assert(l2.includes('th=0') && l2.includes('cv=118.25') && !l2.includes('kw=') && !l2.includes('ca='));
+  assert(/na=\[Weird name 6 mm\]/.test(l2), l2);
+});
+
+// ---------- program check ----------
+
+test('program check: a good program, its pierces and its cut length', () => {
+  const { ctx } = plugin();
+  const mat = ctx.buildInitialConfig({}).materials[1];
+  const r = plain(ctx.validateProgram(PROGRAM, mat));
+  assert.strictEqual(r.ok, true);
+  assert.deepStrictEqual(r.errors, []);
+  assert.deepStrictEqual(r.warnings, []);
+  assert.strictEqual(r.stats.pierces, 2);
+  assert.strictEqual(r.stats.cutLengthMm, Math.round(300 + 2 * Math.PI * 10));
+  assert.strictEqual(r.stats.cutFeed, 1300);
+});
+
+test('program check: finds what grblHAL or a plasma cut cannot use', () => {
+  const { ctx } = plugin();
+  const mat = ctx.buildInitialConfig({}).materials[0];
+  const bad = ['G21', 'G41 D1', '(o=0,ph=3,pd=0.5,ch=1.5,fr=2000)', 'M190 P3', 'M6 T1', 'M4', 'G1 X10 F900 Z-1', 'M62 P1', 'G1 X20 Z-2', 'M5'].join('\n');
+  const r = plain(ctx.validateProgram(bad, mat));
+  assert.strictEqual(r.ok, false);
+  assert(r.errors.some((e) => /G41\/G42\) on line 2/.test(e)));
+  const w = r.warnings.join('\n');
+  assert(/Material line on line 3 will be ignored/.test(w));
+  assert(/M4 on line 6/.test(w));
+  assert(/M6\) on line 5/.test(w));
+  assert(/M62\/M64\) on line 8/.test(w));
+  assert(/Z moves while the torch is on, on line 7, 9/.test(w));
+  assert(/cuts at 900 mm\/min, but the material Mild steel 3 mm is set to 2500/.test(w));
+  assert(r.info.some((i) => /M190 on line 4/.test(i)));
+  assert(r.info.some((i) => /no M2 or M30/.test(i)));
+  assert(plain(ctx.validateProgram('G0 X1\nG1 X2 F100', null)).errors.some((e) => /No torch-on/.test(e)));
+  assert(plain(ctx.validateProgram('', null)).errors[0] === 'The program is empty.');
+  assert(plain(ctx.validateProgram(null, null)).ok === false);
+  // A material line written the way Prepare cut writes it is fine.
+  assert(!plain(ctx.validateProgram('(o=0,ph=3,pd=0.5,ch=1.5,fr=2000,na=[X])\nM3\nG1 X5 F2000\nM5\nM30', null)).warnings.length);
+  // Inch programs are compared in mm.
+  const inch = plain(ctx.validateProgram('G20 G90\nM3\nG1 X1 F51.18\nM5\nM30', Object.assign({}, mat, { feed: 1300 })));
+  assert.strictEqual(inch.stats.units, 'inch');
+  assert.strictEqual(inch.stats.cutLengthMm, 25);
+  assert.strictEqual(inch.stats.cutFeed, 1300);
+  assert.strictEqual(inch.warnings.length, 0);
+});
+
+test('program check: comments and words inside them are not commands', () => {
+  const { ctx } = plugin();
+  const r = plain(ctx.validateProgram('(M3 G41 M6)\n; M4 here\nG0 X0 (M3)\nM3\nG1 X10 F2500\nM5 ; G42\nM30', null));
+  assert.strictEqual(r.ok, true, JSON.stringify(r));
+  assert.strictEqual(r.stats.pierces, 1);
+  assert.deepStrictEqual(r.warnings, []);
+});
+
+test('program check: relative moves, inch-free arcs and a "[" after a ";" comment', () => {
+  const { ctx } = plugin();
+  const r = plain(ctx.validateProgram('G21 G91\nM3\nG1 X10 F2000\nG1 X10\nG1 Y5\nG90\nG1 X0 Y0\nM5\n(o=0,ph=1,pd=1,ch=1,fr=1) ; na=[x]\nM30', null));
+  assert.strictEqual(r.stats.cutLengthMm, 25 + Math.round(Math.sqrt(20 * 20 + 5 * 5)), JSON.stringify(r.stats));
+  assert.strictEqual(r.warnings.filter((w) => /Material line/.test(w)).length, 0, 'a "[" anywhere on the line keeps its case in ncSender');
+  // G28/G53/G10/G92/G38 lines are not cut moves.
+  const r2 = plain(ctx.validateProgram('M3\nG1 X10 F2000\nG53 G0 X500\nG10 L20 P0 X0\nG92 X0\nG38.2 Z-10 F100\nG28 X0\nG1 X20\nM5\nM30', null));
+  assert.strictEqual(r2.stats.cutLengthMm, 20);
+});
+
+test('program check: programs over the size limit load unchanged, unchecked and uncounted', () => {
+  const big = 'M3\nG1 X1 F2000\n' + 'X1\nX2\n'.repeat(20001) + 'M5\nM30';
+  const lineSec = big.split('\n').map(() => 1);
+  const p = plugin({ program: { text: big, lineSec }, state: { jobStatus: 'completed' } });
+  const r = plain(p.ctx.validateProgram(big, null));
+  assert(r.ok && /too large to check/.test(r.info[0]) && r.stats.pierces === null, JSON.stringify(r).slice(0, 200));
+  assert.strictEqual(p.ctx.onGcodeProgramLoad(big, { filename: 'big.nc' }, p.ctx.buildInitialConfig({})), big);
+  p.ctx.onAfterJobEnd({});
+  assert.strictEqual(p.store().total.jobs, 0, 'not counted');
+  const huge = 'M3\nG1 X1 F2000\n(' + 'x'.repeat(4000001) + ')\nM5';
+  assert(/too large/.test(plain(p.ctx.validateProgram(huge, null)).info[0]));
+  const atLimit = 'M3\nG1 F2000\n' + 'X1\nX2\n'.repeat(19997) + 'M5';
+  assert.strictEqual(plain(p.ctx.validateProgram(atLimit, null)).stats.pierces, 1, 'just under the limit is checked');
+});
+
+// ---------- dry run ----------
+
+test('dry run: torch commands out, aux outputs switched off, comments and line order kept', () => {
+  const { ctx } = plugin();
+  const src = 'M3 S1000 (M3 keep me)\nG1 X1 ; M4 note\nM62 P1\nM064 P2\nM30\nM300\nM03\nm4\nM5';
+  const out = ctx.dryRunContent(src).split('\n');
+  assert(ctx.isDryRunCopy(out.join('\n')));
+  assert.strictEqual(out[1], 'M5');
+  const body = out.slice(2);
+  assert.strictEqual(body.length, src.split('\n').length);
+  assert.strictEqual(body[0].trim(), 'S1000 (M3 keep me)');
+  assert.strictEqual(body[1], 'G1 X1 ; M4 note');
+  assert.strictEqual(body[2], 'M63 P1');
+  assert.strictEqual(body[3], 'M65 P2');
+  assert.strictEqual(body[4], 'M30');
+  assert.strictEqual(body[5], 'M300');
+  assert.strictEqual(body[6].trim(), '');
+  assert.strictEqual(body[7].trim(), '');
+  const r = plain(ctx.validateProgram(out.join('\n'), null));
+  assert.strictEqual(r.dryRunCopy, true);
+  assert.strictEqual(r.stats.pierces, 0);
+  assert(r.info[0].includes('dry-run copy'));
+  assert.strictEqual(r.errors.length, 0);
+});
+
+// ---------- hooks ----------
+
+test('onGcodeProgramLoad: always hands back the program unchanged, never throws', () => {
+  const inputs = [PROGRAM, '', 'G41\nM3', 'x'.repeat(10000), null, undefined, 12];
+  for (const opts of [{}, { brokenStorage: true }]) {
+    const { ctx, store } = plugin(opts);
+    for (const p of inputs) {
+      for (const s of [undefined, null, {}, ctx.buildInitialConfig({}), ctx.buildInitialConfig({ checkOnLoad: false })]) {
+        assert.strictEqual(ctx.onGcodeProgramLoad(p, { filename: 'a.nc' }, s), p);
+        assert.strictEqual(ctx.onGcodeProgramLoad(p, undefined, s), p);
+      }
+    }
+    if (!opts.brokenStorage) assert.strictEqual(store().lastCheck.file, '');
+  }
+});
+
+test('onGcodeProgramLoad: with the check turned off nothing is checked or stored', () => {
+  const p = plugin();
+  const cfg = p.ctx.buildInitialConfig({ checkOnLoad: false, noticeOnLoad: true });
+  assert.strictEqual(p.ctx.onGcodeProgramLoad('G41\nG1 X1', { filename: 'a.nc' }, cfg), 'G41\nG1 X1');
+  assert.strictEqual(p.store(), null);
+  assert.strictEqual(p.notices.length, 0);
+});
+
+test('onGcodeProgramLoad: notice only when asked for, and only for real problems', () => {
+  let p = plugin();
+  p.ctx.onGcodeProgramLoad('G41\nG1 X1', { filename: 'a.nc' }, p.ctx.buildInitialConfig({}));
+  assert.strictEqual(p.notices.length, 0, 'off by default');
+  p = plugin();
+  const cfg = p.ctx.buildInitialConfig({ noticeOnLoad: true });
+  p.ctx.onGcodeProgramLoad(PROGRAM, { filename: 'a.nc' }, cfg);
+  assert.strictEqual(p.notices.length, 0, 'a good program has no notice');
+  p.ctx.onGcodeProgramLoad('G41\nG1 X1', { filename: 'b.nc' }, cfg);
+  assert.strictEqual(p.notices.length, 1);
+  assert.strictEqual(p.store().lastCheck.file, 'b.nc');
+});
+
+test('onAfterJobEnd: counts pierces and arc time up to where the job got', () => {
+  const lineSec = PROGRAM.split('\n').map((l) => (/^G[0-3]\b/.test(l) ? 2 : 0));
+  // Finished: two pierces; arc on for lines 4-7 and 11 (5 moves x 2 s).
+  let p = plugin({ program: { text: PROGRAM, lineSec }, state: { jobStatus: 'completed', line: 14 } });
+  p.ctx.onAfterJobEnd({});
+  let u = p.store();
+  assert.strictEqual(u.total.pierces, 2);
+  assert.strictEqual(u.total.arcSec, 10);
+  assert.strictEqual(u.total.jobs, 1);
+  assert.strictEqual(u.consumables.electrode.pierces, 2);
+  assert.strictEqual(u.history[0].completed, true);
+  // Stopped at line 6: one pierce, lines 4-6 (3 moves).
+  p = plugin({ program: { text: PROGRAM, lineSec }, state: { jobStatus: 'stopped', line: 6 } });
+  p.ctx.onAfterJobEnd({});
+  u = p.store();
+  assert.strictEqual(u.total.pierces, 1);
+  assert.strictEqual(u.total.arcSec, 6);
+  assert.strictEqual(u.history[0].completed, false);
+});
+
+test('onAfterJobEnd: does nothing in Check mode, for a dry run, without a program, or with bad state', () => {
+  const lineSec = PROGRAM.split('\n').map(() => 1);
+  const cases = [
+    { program: { text: PROGRAM, lineSec }, state: { machineStatus: 'Check', jobStatus: 'completed' } },
+    { program: { text: '(Plasma Control dry run: torch commands removed)\nM5\nM3\nG1 X1\nM5', lineSec }, state: {} },
+    { program: null, state: {} },
+    { program: { text: PROGRAM, lineSec }, state: { jobStatus: 'stopped', line: 0 } },
+    { program: { text: 'G0 X1\nG1 X2', lineSec: [1, 1] }, state: {} },
+    { program: { text: 42 }, state: {} },
+    { program: { text: PROGRAM, lineSec: 'nonsense' }, state: { jobStatus: 'stopped', line: 'x' } }
+  ];
+  for (const c of cases) {
+    const p = plugin(c);
+    p.ctx.onAfterJobEnd({});
+    assert.strictEqual(p.store(), null, JSON.stringify(c.state));
+  }
+  const broken = plugin({ program: { text: PROGRAM, lineSec }, brokenStorage: true });
+  broken.ctx.onAfterJobEnd({});
+});
+
+test('consumables: a limit is reported once, Replaced starts again, limits are kept', () => {
+  const lineSec = PROGRAM.split('\n').map(() => 1);
+  const storage = { total: { pierces: 0, arcSec: 0, jobs: 0 }, consumables: { electrode: { pierces: 398, arcSec: 0, limitPierces: 400, limitArcMin: 0 }, nozzle: { pierces: 0, arcSec: 0, limitPierces: 1000, limitArcMin: 0 } } };
+  const p = plugin({ program: { text: PROGRAM, lineSec }, storage });
+  p.ctx.onAfterJobEnd({});
+  assert.strictEqual(p.notices.length, 1);
+  assert(/Electrode/.test(p.notices[0].m));
+  p.ctx.onAfterJobEnd({});
+  assert.strictEqual(p.notices.length, 1, 'not again on the next job');
+  let r = plain(p.ctx.onRequest({ action: 'hello' }));
+  assert.strictEqual(r.usage.consumables.electrode.due, true);
+  assert.strictEqual(r.usage.consumables.nozzle.due, false);
+  r = plain(p.ctx.onRequest({ action: 'replaced', key: 'electrode' }));
+  assert.strictEqual(r.usage.consumables.electrode.pierces, 0);
+  assert.strictEqual(r.usage.consumables.electrode.limitPierces, 400);
+  assert(r.usage.consumables.electrode.replacedAt > 0);
+  r = plain(p.ctx.onRequest({ action: 'limits', key: 'nozzle', pierces: 250, arcMin: 'x' }));
+  assert.strictEqual(r.usage.consumables.nozzle.limitPierces, 250);
+  assert.strictEqual(r.usage.consumables.nozzle.limitArcMin, 0);
+  // The history is capped.
+  for (let i = 0; i < 30; i++) p.ctx.onAfterJobEnd({});
+  assert.strictEqual(p.store().history.length, 20);
+});
+
+test('onRequest: every request, with missing and nonsense values, answers and never throws', () => {
+  const p = plugin({ program: { text: PROGRAM, lineSec: [] } });
+  p.ctx.buildInitialConfig({});
+  const bodies = [undefined, null, 5, 'x', {}, { action: 'nope' }, { action: 'hello' }, { action: 'check' }, { action: 'check', materialId: 'zz' },
+    { action: 'materialLine' }, { action: 'materialLine', materialId: 'ms-6' }, { action: 'materialLine', material: { feed: 'x' } }, { action: 'materialLine', material: 'x' },
+    { action: 'dryRun' }, { action: 'replaced' }, { action: 'replaced', key: '__proto__' }, { action: 'limits', key: 'nozzle' }, { action: 'limits', key: 'x', pierces: -1 }];
+  for (const b of bodies) {
+    const r = p.ctx.onRequest(b);
+    assert(r && typeof r.ok === 'boolean', JSON.stringify(b));
+    JSON.stringify(r);
+  }
+  assert.strictEqual(p.ctx.onRequest({ action: 'materialLine', materialId: 'ms-6' }).line.indexOf('fr=1300') > 0, true);
+  assert.strictEqual(p.ctx.onRequest({ action: 'materialLine', materialId: 'missing' }).ok, false);
+  assert.strictEqual(p.ctx.onRequest({ action: 'dryRun' }).ok, true);
+  const none = plugin({ program: null });
+  assert.strictEqual(none.ctx.onRequest({ action: 'check' }).report, null);
+  assert.strictEqual(none.ctx.onRequest({ action: 'dryRun' }).ok, false);
+  const broken = plugin({ brokenStorage: true, program: { text: PROGRAM } });
+  assert.strictEqual(broken.ctx.onRequest({ action: 'hello' }).ok, true);
+  const thrower = plugin();
+  thrower.ctx.pluginContext.getProgram = () => { throw new Error('boom'); };
+  const tr = thrower.ctx.onRequest({ action: 'check' });
+  assert.strictEqual(tr.ok, false);
+  assert(/boom/.test(tr.error));
+});
+
+test('onRequest: the window gets the settings ncSender loaded, before onSettingsApplied runs', () => {
+  const { ctx } = plugin();
+  ctx.buildInitialConfig({ machineName: 'Mine', selectedMaterialId: 'ms-10' });
+  const r = plain(ctx.onRequest({ action: 'hello' }));
+  assert.strictEqual(r.config.machineName, 'Mine');
+  assert.strictEqual(r.config.selectedMaterialId, 'ms-10');
+  assert.strictEqual(r.version, MANIFEST.version);
+});
+
+// ---------- window core ----------
+
+function fw(over, drop) {
+  const s = { '13': '0', '32': '0', '350': '2', '351': '1.5', '352': '1', '358': '3', '366': '-1', '367': '0', '368': '1', '369': '2', '682': '50' };
+  Object.assign(s, over || {});
+  for (const k of drop || []) delete s[k];
+  const settings = {};
+  for (const k of Object.keys(s)) settings[k] = { value: s[k] };
+  return { settings };
+}
+
+test('firmware: finds the plasma plugin, its mode and inputs, and what is missing', () => {
+  let f = plain(PC.parseFirmware(fw()));
+  assert(f.known && f.plugin);
+  assert.strictEqual(f.modeName, 'Up/down');
+  assert.deepStrictEqual(f.ports, { arcVoltage: -1, arcOk: 0, down: 1, up: 2 });
+  assert.deepStrictEqual(f.problems, []);
+  f = PC.parseFirmware(fw({}, ['350', '351', '352', '358', '366', '367', '368', '369', '682']));
+  assert(f.known && !f.plugin && /no plasma settings/.test(f.problems[0]));
+  assert(/Plasma mode is Off/.test(PC.parseFirmware(fw({ 350: '0' })).problems[0]));
+  assert(/No arc ok input/.test(PC.parseFirmware(fw({ 367: '-1' })).problems.join()));
+  assert(/no THC up input/.test(PC.parseFirmware(fw({ 369: '-1' })).problems.join()));
+  assert(/no arc voltage input/.test(PC.parseFirmware(fw({ 350: '1' })).problems.join()));
+  const lm = PC.parseFirmware(fw({ 32: '1', 13: '1' }));
+  assert(/Laser mode is on/.test(lm.warnings[0]) && /inches/.test(lm.warnings[1]));
+  for (const x of [null, undefined, {}, { settings: null }, { settings: {} }, { settings: 'x' }]) assert.strictEqual(PC.parseFirmware(x).known, false);
+});
+
+test('status: THC field, signals, lamps and THC state', () => {
+  const t = plain(PC.parseThc('<Run|MPos:0,0,0|FS:1000,0|Pn:PE|THC:121.5,ATERU>'));
+  assert.strictEqual(t.volts, 121.5);
+  assert(t.signals.arcOk && t.signals.torchOn && t.signals.enabled && t.signals.active && t.signals.up && !t.signals.down);
+  assert.strictEqual(PC.parseThc('<Idle|MPos:0,0,0>'), null);
+  assert.strictEqual(PC.parseThc('<Idle|THC:0.0>').volts, 0);
+  assert.strictEqual(PC.parseThc(null), null);
+  const lamps = plain(PC.lamps(t, 'PE'));
+  const by = {};
+  lamps.forEach((l) => { by[l.key] = l.on; });
+  assert.deepStrictEqual(by, { arcOk: true, torchOn: true, up: true, down: false, float: true, breakaway: false, estop: true, antiDive: false });
+  assert(PC.lamps(null, null).every((l) => l.on === null), 'unknown, not off, without readings');
+  assert.strictEqual(PC.thcState(t, PC.parseFirmware(fw())).text, 'Active');
+  assert.strictEqual(PC.thcState(null, PC.parseFirmware(fw())).text, 'Offline');
+  assert.strictEqual(PC.thcState(t, PC.parseFirmware(fw({ 350: '0' }))).text, 'Off');
+  assert.strictEqual(PC.thcState(PC.parseThc('<Run|THC:99,AV>'), null).text, 'Anti-dive hold');
+  assert.strictEqual(PC.statusField('<Idle|Pn:XZ|WCO:1,2,3>', 'Pn'), 'XZ');
+});
+
+test('$I answer: firmware, version, plasma plugin and aux inputs', () => {
+  const i = plain(PC.parseInfo(['[VER:1.1f.20251015:]', '[OPT:VNMSL,35,1024,3,0]', '[NEWOPT:ENUMS,RT+,THC]', '[FIRMWARE:grblHAL]', '[PLUGIN:PLASMA (Up/down) v0.27]', '[AUX IO:4,4,1,0]', 'ok']));
+  assert.deepStrictEqual(i, { firmware: 'grblHAL', version: '1.1f.20251015', plasma: 'PLASMA (Up/down) v0.27', thcOption: true, auxIn: 4, auxOut: 4 });
+  assert.deepStrictEqual(plain(PC.parseInfo([])), { firmware: '', version: '', plasma: '', thcOption: false, auxIn: null, auxOut: null });
+});
+
+test('acting on the machine: only connected, idle and without a job', () => {
+  const m = (ms, job) => PC.machine({ machineState: ms, jobLoaded: job });
+  assert.strictEqual(PC.canAct(m({ connected: true, status: 'Idle' })).ok, true);
+  assert.strictEqual(PC.canAct(m({ connected: false, status: 'Idle' })).ok, false);
+  for (const s of ['Run', 'Hold:0', 'Alarm', 'Check', 'Door:1', 'Home', 'Unknown']) assert.strictEqual(PC.canAct(m({ connected: true, status: s })).ok, false, s);
+  for (const j of ['running', 'paused']) assert.strictEqual(PC.canAct(m({ connected: true, status: 'Idle' }, { status: j })).ok, false, j);
+  assert.strictEqual(PC.canAct(m({ connected: true, status: 'Idle' }, { status: 'completed' })).ok, true);
+  assert.strictEqual(PC.canAct(PC.machine(null)).ok, false);
+  assert.strictEqual(PC.canAct(PC.machine({})).ok, false);
+});
+
+test('surface probe: absolute moves only, Z0 at the plate, then lift', () => {
+  const lines = PC.probeLines({ feed: 300, distance: 50, switchOffset: 1.5, retract: 10 }, { x: 1, y: 2, z: 35 });
+  assert.deepStrictEqual(plain(lines), ['G21 G90', 'G38.2 Z-15 F300', 'G10 L20 P0 Z-1.5', 'G0 Z10']);
+  assert(!lines.join(' ').includes('G91'), 'no relative mode left behind if the probe fails');
+  assert.deepStrictEqual(plain(PC.probeLines({ feed: 100, distance: 20, switchOffset: 0, retract: 5 }, { x: 0, y: 0, z: 0.1 })), ['G21 G90', 'G38.2 Z-19.9 F100', 'G10 L20 P0 Z0', 'G0 Z5']);
+  assert.strictEqual(PC.probeLines({ feed: 1, distance: 1, switchOffset: 0, retract: 1 }, null), null);
+});
+
+test('controller settings: checked, only changes written, restart flagged', () => {
+  assert.strictEqual(PC.checkSetting('352', '1.5').ok, true);
+  assert.strictEqual(PC.checkSetting('352', 'abc').ok, false);
+  assert.strictEqual(PC.checkSetting('352', '').ok, false);
+  assert.strictEqual(PC.checkSetting('356', '50.5').ok, false);
+  assert.strictEqual(PC.checkSetting('356', '101').ok, false);
+  assert.strictEqual(PC.checkSetting('350', '4').ok, false);
+  assert.strictEqual(PC.checkSetting('367', '-1').ok, true);
+  assert.strictEqual(PC.checkSetting('367', '-2').ok, false);
+  assert.strictEqual(PC.checkSetting('367', '4', 4).ok, false, 'only inputs the board has');
+  assert.strictEqual(PC.checkSetting('367', '3', 4).ok, true);
+  assert.strictEqual(PC.checkSetting('999', '1').ok, false);
+  let w = plain(PC.settingWrites({ 352: '1.50', 351: '2', 367: '1' }, { 352: '1.5', 351: '1.5', 367: '0' }, 4));
+  assert.deepStrictEqual(w.lines, ['$351=2', '$367=1']);
+  assert.strictEqual(w.reboot, true);
+  w = plain(PC.settingWrites({ 351: '2', 352: 'x' }, {}, null));
+  assert.deepStrictEqual(w.lines, [], 'nothing is written while one value is wrong');
+  assert.strictEqual(w.errors.length, 1);
+  assert.strictEqual(PC.settingWrites({ 351: '2' }, { 351: '1' }).reboot, false);
+  assert.strictEqual(PC.settingWrites({ 351: '1e3' }, {}).errors.length, 1, 'no exponent forms');
+});
+
+test('ready to cut: every failing check blocks, warnings only warn', () => {
+  const ok = { machine: PC.machine({ machineState: { connected: true, status: 'Idle', homed: true } }), firmware: PC.parseFirmware(fw()),
+    report: { ok: true, errors: [], warnings: [], info: [], stats: { pierces: 2, cutLengthMm: 363 } }, material: {}, materialName: 'Mild steel 6 mm', consumablesDue: [] };
+  assert.strictEqual(PC.verdict(PC.readiness(ok)), 'pass');
+  const variants = [
+    [{ machine: PC.machine({ machineState: { connected: false } }) }, 'fail'],
+    [{ machine: PC.machine({ machineState: { connected: true, status: 'Run', homed: true } }) }, 'fail'],
+    [{ machine: PC.machine({ machineState: { connected: true, status: 'Idle', homed: true }, jobLoaded: { status: 'paused' } }) }, 'fail'],
+    [{ firmware: PC.parseFirmware(fw({ 350: '0' })) }, 'fail'],
+    [{ firmware: PC.parseFirmware(null) }, 'warn'],
+    [{ firmware: PC.parseFirmware(fw({ 32: '1' })) }, 'warn'],
+    [{ report: null }, 'fail'],
+    [{ report: { ok: false, errors: ['x'], warnings: [], info: [], stats: {} } }, 'fail'],
+    [{ report: { ok: true, errors: [], warnings: [], info: [], stats: {}, dryRunCopy: true } }, 'fail'],
+    [{ report: { ok: true, errors: [], warnings: ['w'], info: [], stats: {} } }, 'warn'],
+    [{ material: null }, 'fail'],
+    [{ consumablesDue: ['Electrode'] }, 'warn'],
+    [{ machine: PC.machine({ machineState: { connected: true, status: 'Idle', homed: false } }) }, 'warn']
+  ];
+  for (const [over, want] of variants) assert.strictEqual(PC.verdict(PC.readiness(Object.assign({}, ok, over))), want, JSON.stringify(over).slice(0, 80));
+});
+
+test('small helpers: material groups, durations, shares', () => {
+  const g = plain(PC.groups([{ group: 'A', thickness: 6 }, { group: 'B', thickness: 1 }, { group: 'A', thickness: 3 }]));
+  assert.deepStrictEqual(g.map((x) => x.name), ['A', 'B']);
+  assert.deepStrictEqual(g[0].items.map((x) => x.thickness), [3, 6]);
+  assert.strictEqual(PC.duration(0), '0 s');
+  assert.strictEqual(PC.duration(65), '1 min 05 s');
+  assert.strictEqual(PC.duration(3725), '1 h 02 min');
+  assert.strictEqual(PC.duration(-5), '0 s');
+  assert.strictEqual(PC.share(5, 0), null);
+  assert.strictEqual(PC.share(500, 400), 1);
+});
+
+console.log('\n' + passed + ' tests passed' + (process.exitCode ? ', some failed' : ''));

@@ -1,0 +1,1621 @@
+<style>
+  .pc-root { --pc-hot: #ff7a1a; --pc-hot-2: #ff9f40; --pc-good: var(--color-success, #43a047); --pc-bad: var(--color-danger, #e53935); --pc-warn: #e0a030;
+    display: flex; height: min(82vh, 820px); min-height: 460px; width: 100%; max-width: 1180px; margin: 0 auto; overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; color: var(--color-text-primary, #e6e9ef); font-size: 14px; line-height: 1.4; box-sizing: border-box; position: relative; }
+  .pc-root *, .pc-root *::before, .pc-root *::after { box-sizing: border-box; }
+  .pc-side { flex: 0 0 210px; display: flex; flex-direction: column; border-right: 1px solid var(--color-border, #3a4254); padding: 16px 12px; gap: 14px; background: var(--color-surface-muted, rgba(255,255,255,0.02)); }
+  .pc-side-head { display: flex; flex-direction: column; gap: 2px; padding: 0 6px; }
+  .pc-eyebrow { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-text-secondary, #9aa3b5); }
+  .pc-title { font-size: 1.05rem; font-weight: 600; }
+  .pc-nav { display: flex; flex-direction: column; gap: 6px; flex: 1 1 auto; overflow-y: auto; }
+  .pc-nav-btn { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 10px 12px; border: 0; border-radius: 8px; background: transparent; color: var(--color-text-secondary, #9aa3b5); font: inherit; text-align: left; cursor: pointer; }
+  .pc-nav-btn:hover { background: color-mix(in srgb, var(--color-text-primary, #fff) 5%, transparent); color: var(--color-text-primary, #e6e9ef); }
+  .pc-nav-btn.active { background: color-mix(in srgb, var(--color-accent, #4a90e2) 16%, transparent); color: var(--color-text-primary, #e6e9ef); font-weight: 600; }
+  .pc-nav-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pc-dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--color-border, #3a4254); }
+  .pc-dot.good { background: var(--pc-good); } .pc-dot.bad { background: var(--pc-bad); } .pc-dot.warn { background: var(--pc-warn); }
+  .pc-dot.hot { background: var(--pc-hot); box-shadow: 0 0 8px var(--pc-hot); }
+  .pc-side-foot { display: flex; flex-direction: column; gap: 8px; }
+  .pc-version { font-size: 0.75rem; color: var(--color-text-secondary, #9aa3b5); padding: 0 6px; }
+  .pc-close { min-height: 44px; border-radius: 8px; border: 1px solid var(--color-border, #3a4254); background: var(--color-surface, #1f2430); color: var(--color-text-primary, #e6e9ef); font: inherit; font-weight: 600; cursor: pointer; }
+  .pc-close:hover { border-color: var(--color-accent, #4a90e2); }
+  .pc-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+  .pc-head { padding: 16px 22px 12px; border-bottom: 1px solid var(--color-border, #3a4254); display: flex; flex-direction: column; gap: 2px; }
+  .pc-head h2 { font-size: 1.05rem; font-weight: 700; margin: 0; }
+  .pc-sub { font-size: 0.85rem; color: var(--color-text-secondary, #9aa3b5); margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pc-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 16px 22px 22px; }
+  .pc-panel[hidden] { display: none; }
+  .pc-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 14px; }
+  .pc-tile { border: 1px solid var(--color-border, #3a4254); border-radius: 10px; padding: 12px 14px; background: var(--color-surface, #1f2430); display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .pc-tile-label { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: var(--color-text-secondary, #9aa3b5); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pc-tile-value { font-size: 1.5rem; font-weight: 700; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pc-tile-value.hot { color: var(--pc-hot); } .pc-tile-value.good { color: var(--pc-good); } .pc-tile-value.bad { color: var(--pc-bad); } .pc-tile-value.warn { color: var(--pc-warn); } .pc-tile-value.off { color: var(--color-text-secondary, #9aa3b5); }
+  .pc-tile-sub { font-size: 0.85rem; color: var(--color-text-secondary, #9aa3b5); min-height: 1.2em; overflow-wrap: anywhere; }
+  .pc-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+  .pc-card { border: 1px solid var(--color-border, #3a4254); border-radius: 10px; padding: 14px; background: var(--color-surface, #1f2430); display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .pc-card + .pc-card { margin-top: 0; }
+  .pc-card h3 { margin: 0; font-size: 0.95rem; font-weight: 700; }
+  .pc-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .pc-note { font-size: 0.8rem; color: var(--color-text-secondary, #9aa3b5); margin: 0; }
+  .pc-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .pc-field > span { font-size: 0.8rem; color: var(--color-text-secondary, #9aa3b5); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pc-root .pc-unit { display: flex; align-items: center; gap: 6px; }
+  .pc-root .pc-unit em { flex: none; font-style: normal; font-size: 0.8rem; color: var(--color-text-secondary, #9aa3b5); white-space: nowrap; }
+  .pc-root .pc-unit input { flex: 1 1 auto; }
+  .pc-root input[type=text], .pc-root input[type=number], .pc-root select { width: 100%; min-width: 0; min-height: 38px; padding: 7px 10px; border: 1px solid var(--color-border, #3a4254); border-radius: 6px; background: var(--color-surface-muted, #262c3a); color: var(--color-text-primary, #e6e9ef); font: inherit; }
+  .pc-root input:focus, .pc-root select:focus { outline: 2px solid color-mix(in srgb, var(--color-accent, #4a90e2) 60%, transparent); outline-offset: 0; }
+  .pc-root input.pc-invalid { border-color: var(--pc-bad); }
+  .pc-grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .pc-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .pc-chip { min-height: 36px; min-width: 58px; padding: 6px 12px; border-radius: 18px; border: 1px solid var(--color-border, #3a4254); background: var(--color-surface-muted, #262c3a); color: var(--color-text-primary, #e6e9ef); font: inherit; font-weight: 600; cursor: pointer; }
+  .pc-chip.active { border-color: var(--pc-hot); background: color-mix(in srgb, var(--pc-hot) 18%, transparent); color: var(--pc-hot-2); }
+  .pc-check { display: flex; align-items: center; gap: 10px; font-weight: 600; cursor: pointer; min-height: 36px; }
+  .pc-check input { width: 20px; height: 20px; accent-color: var(--pc-hot); }
+  .pc-btns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .pc-btn { min-height: 42px; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--color-border, #3a4254); background: var(--color-surface-muted, #262c3a); color: var(--color-text-primary, #e6e9ef); font: inherit; font-weight: 600; cursor: pointer; }
+  .pc-btn:hover:not(:disabled) { border-color: var(--color-accent, #4a90e2); }
+  .pc-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .pc-btn.small { min-height: 34px; padding: 5px 10px; font-size: 0.85rem; }
+  .pc-btn.danger { color: var(--pc-bad); }
+  .pc-btn.primary { background: var(--color-accent, #4a90e2); border-color: var(--color-accent, #4a90e2); color: #fff; }
+  .pc-go { min-height: 54px; width: 100%; border: 0; border-radius: 10px; background: linear-gradient(90deg, var(--pc-hot), var(--pc-hot-2)); color: #1a1208; font: inherit; font-size: 1.05rem; font-weight: 800; letter-spacing: 0.02em; cursor: pointer; }
+  .pc-go:disabled { filter: grayscale(0.7); opacity: 0.6; cursor: not-allowed; }
+  .pc-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  .pc-list li { display: flex; gap: 8px; align-items: flex-start; font-size: 0.85rem; }
+  .pc-list li .pc-dot { margin-top: 5px; }
+  .pc-list li b { font-weight: 600; }
+  .pc-msg { border-radius: 8px; padding: 10px 12px; font-size: 0.85rem; background: var(--color-surface-muted, #262c3a); border: 1px solid var(--color-border, #3a4254); }
+  .pc-msg.good { border-color: color-mix(in srgb, var(--pc-good) 60%, transparent); }
+  .pc-msg.bad { border-color: color-mix(in srgb, var(--pc-bad) 70%, transparent); }
+  .pc-msg.warn { border-color: color-mix(in srgb, var(--pc-warn) 70%, transparent); }
+  .pc-msg[hidden] { display: none; }
+  .pc-lamps { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+  .pc-lamp { display: flex; align-items: center; gap: 10px; border: 1px solid var(--color-border, #3a4254); border-radius: 10px; padding: 12px; background: var(--color-surface, #1f2430); min-width: 0; }
+  .pc-lamp .pc-dot { width: 14px; height: 14px; }
+  .pc-lamp span:last-child { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pc-lamp small { color: var(--color-text-secondary, #9aa3b5); font-weight: 400; }
+  .pc-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.8rem; overflow-wrap: anywhere; }
+  .pc-table-wrap { overflow-x: auto; }
+  .pc-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+  .pc-table th { text-align: left; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--color-text-secondary, #9aa3b5); font-weight: 700; padding: 6px 8px; border-bottom: 1px solid var(--color-border, #3a4254); white-space: nowrap; }
+  .pc-table td { padding: 6px 8px; border-bottom: 1px solid color-mix(in srgb, var(--color-border, #3a4254) 60%, transparent); vertical-align: middle; }
+  .pc-table tr.sel td { background: color-mix(in srgb, var(--pc-hot) 10%, transparent); }
+  .pc-table td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .pc-set-row { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 10px; align-items: center; padding: 6px 0; border-top: 1px solid color-mix(in srgb, var(--color-border, #3a4254) 60%, transparent); }
+  .pc-set-row:first-child { border-top: 0; }
+  .pc-set-name { display: flex; flex-direction: column; min-width: 0; }
+  .pc-set-name b { font-size: 0.88rem; }
+  .pc-set-name small { font-size: 0.75rem; color: var(--color-text-secondary, #9aa3b5); }
+  .pc-bar { height: 10px; border-radius: 5px; background: var(--color-surface-muted, #262c3a); overflow: hidden; border: 1px solid var(--color-border, #3a4254); }
+  .pc-bar > i { display: block; height: 100%; width: 0; background: var(--pc-good); }
+  .pc-bar > i.warn { background: var(--pc-warn); } .pc-bar > i.bad { background: var(--pc-bad); }
+  .pc-upd { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 12px 22px 0; padding: 10px 12px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--color-accent, #4a90e2) 60%, transparent); background: color-mix(in srgb, var(--color-accent, #4a90e2) 10%, transparent); font-size: 0.85rem; }
+  .pc-upd[hidden] { display: none; }
+  .pc-upd-text { flex: 1 1 260px; min-width: 0; }
+  .pc-upd-text.bad { color: var(--pc-bad); } .pc-upd-text.good { color: var(--pc-good); }
+  .pc-upd-list { flex-basis: 100%; margin: 0; padding-left: 18px; }
+  .pc-upd-list h5 { margin: 6px 0 2px -18px; font-size: 0.8rem; }
+  .pc-upd-list[hidden] { display: none; }
+  .pc-modal { position: absolute; inset: 0; background: rgba(0,0,0,0.55); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 5; }
+  .pc-modal[hidden] { display: none; }
+  .pc-modal-box { width: 100%; max-width: 470px; max-height: 100%; overflow-y: auto; border-radius: 12px; border: 1px solid var(--color-border, #3a4254); background: var(--color-surface, #1f2430); padding: 18px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 20px 60px rgba(0,0,0,0.5); }
+  .pc-modal-box h3 { margin: 0; font-size: 1.05rem; }
+  .pc-modal-text { font-size: 0.9rem; }
+  .pc-modal-text p { margin: 0 0 8px; }
+  .pc-modal-btns { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+  .pc-modal-btns .pc-btn { min-width: 110px; }
+  .pc-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .pc-banner { border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; font-size: 0.85rem; border: 1px solid color-mix(in srgb, var(--pc-warn) 70%, transparent); }
+  .pc-banner[hidden] { display: none; }
+  .pc-sep { height: 1px; background: var(--color-border, #3a4254); margin: 2px 0; }
+  @media (max-width: 1100px) {
+    .pc-mtable thead { display: none; }
+    .pc-mtable, .pc-mtable tbody { display: block; }
+    .pc-mtable tr { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px 12px; padding: 10px 6px; border-bottom: 1px solid var(--color-border, #3a4254); }
+    .pc-mtable td { border: 0; padding: 0; text-align: left !important; min-width: 0; }
+    .pc-mtable td::before { content: attr(data-label); display: block; font-size: 0.68rem; letter-spacing: 0.05em; text-transform: uppercase; color: var(--color-text-secondary, #9aa3b5); }
+    .pc-mtable td.pc-mdel { grid-column: 1 / -1; }
+    .pc-mtable tr.sel td { background: none; }
+    .pc-mtable tr.sel { background: color-mix(in srgb, var(--pc-hot) 10%, transparent); border-radius: 8px; }
+  }
+  @media (max-width: 860px) {
+    .pc-cols { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 640px) {
+    .pc-root { flex-direction: column; height: auto; min-height: 0; max-height: none; overflow: visible; }
+    .pc-side { flex: none; border-right: 0; border-bottom: 1px solid var(--color-border, #3a4254); padding: 10px; gap: 8px; }
+    .pc-side-head { display: none; }
+    .pc-nav { flex-direction: row; flex-wrap: wrap; overflow: visible; gap: 4px; }
+    .pc-nav-btn { width: auto; flex: 1 1 30%; min-height: 40px; padding: 8px; gap: 6px; font-size: 0.85rem; }
+    .pc-side-foot { flex-direction: row; align-items: center; justify-content: space-between; }
+    .pc-close { min-height: 38px; padding: 0 18px; }
+    .pc-body { overflow: visible; padding: 12px; }
+    .pc-head { padding: 12px; }
+    .pc-grid2, .pc-btns { grid-template-columns: minmax(0, 1fr); }
+    .pc-set-row { grid-template-columns: minmax(0, 1fr); }
+    .pc-tile-value { font-size: 1.25rem; }
+    .pc-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .pc-tile { padding: 10px; }
+    .pc-modal { position: fixed; }
+  }
+</style>
+
+<div class="pc-root" id="pc-root">
+  <aside class="pc-side">
+    <div class="pc-side-head">
+      <span class="pc-eyebrow">ncSender</span>
+      <span class="pc-title">Plasma Control</span>
+    </div>
+    <nav class="pc-nav" id="pc-nav">
+      <button type="button" class="pc-nav-btn active" data-page="cut"><span class="pc-dot" id="pc-dot-cut"></span><span class="pc-nav-label">Cut</span></button>
+      <button type="button" class="pc-nav-btn" data-page="materials"><span class="pc-dot" id="pc-dot-materials"></span><span class="pc-nav-label">Materials</span></button>
+      <button type="button" class="pc-nav-btn" data-page="controller"><span class="pc-dot" id="pc-dot-controller"></span><span class="pc-nav-label">Controller</span></button>
+      <button type="button" class="pc-nav-btn" data-page="diagnostics"><span class="pc-dot" id="pc-dot-diagnostics"></span><span class="pc-nav-label">Diagnostics</span></button>
+      <button type="button" class="pc-nav-btn" data-page="devices"><span class="pc-dot" id="pc-dot-devices"></span><span class="pc-nav-label">Devices</span></button>
+      <button type="button" class="pc-nav-btn" data-page="consumables"><span class="pc-dot" id="pc-dot-consumables"></span><span class="pc-nav-label">Consumables</span></button>
+    </nav>
+    <div class="pc-side-foot">
+      <span class="pc-version" id="pc-version">Plasma Control</span>
+      <button type="button" class="pc-close" id="pc-close">Close</button>
+    </div>
+  </aside>
+
+  <section class="pc-main">
+    <div class="pc-upd" id="pc-upd" hidden>
+      <span class="pc-upd-text" id="pc-upd-text"></span>
+      <button type="button" class="pc-btn small" id="pc-upd-notes">What's new</button>
+      <button type="button" class="pc-btn small primary" id="pc-upd-go">Update now</button>
+      <ul class="pc-upd-list" id="pc-upd-list" hidden></ul>
+    </div>
+    <header class="pc-head">
+      <h2 id="pc-page-title">Cut</h2>
+      <p class="pc-sub" id="pc-page-sub"></p>
+    </header>
+
+    <div class="pc-body" id="pc-body">
+      <div class="pc-banner" id="pc-offline" hidden></div>
+
+      <!-- CUT -->
+      <div class="pc-panel" data-panel="cut">
+        <div class="pc-tiles">
+          <div class="pc-tile"><span class="pc-tile-label">Cutting current</span><span class="pc-tile-value hot" id="pc-t-amps">— A</span><span class="pc-tile-sub">Set on the cutter</span></div>
+          <div class="pc-tile"><span class="pc-tile-label">Arc voltage</span><span class="pc-tile-value off" id="pc-t-volts">— V</span><span class="pc-tile-sub" id="pc-t-volts-sub">Live readings are off</span></div>
+          <div class="pc-tile"><span class="pc-tile-label">THC status</span><span class="pc-tile-value off" id="pc-t-thc">Offline</span><span class="pc-tile-sub" id="pc-t-thc-sub"></span></div>
+          <div class="pc-tile"><span class="pc-tile-label">Program</span><span class="pc-tile-value off" id="pc-t-prog">None</span><span class="pc-tile-sub" id="pc-t-prog-sub">Load a program in ncSender</span></div>
+        </div>
+        <div class="pc-cols">
+          <div class="pc-card">
+            <div class="pc-card-head"><h3>Material</h3><span class="pc-note" id="pc-saved"></span></div>
+            <label class="pc-field"><span>Material profile</span><select id="pc-group"></select></label>
+            <div class="pc-field"><span>Material thickness</span><div class="pc-chips" id="pc-chips"></div></div>
+            <div class="pc-grid2">
+              <label class="pc-field"><span>Pierce height</span><span class="pc-unit"><input type="number" step="0.1" min="0.1" id="pc-ph"><em>mm</em></span></label>
+              <label class="pc-field"><span>Cut height</span><span class="pc-unit"><input type="number" step="0.1" min="0.1" id="pc-ch"><em>mm</em></span></label>
+              <label class="pc-field"><span>Pierce delay</span><span class="pc-unit"><input type="number" step="0.1" min="0" id="pc-pd"><em>s</em></span></label>
+              <label class="pc-field"><span>Cutting speed</span><span class="pc-unit"><input type="number" step="10" min="1" id="pc-fr"><em>mm/min</em></span></label>
+              <label class="pc-field"><span>Cutting current</span><span class="pc-unit"><input type="number" step="1" min="0" id="pc-ca"><em>A</em></span></label>
+              <label class="pc-field"><span>Kerf width</span><span class="pc-unit"><input type="number" step="0.1" min="0" id="pc-kw"><em>mm</em></span></label>
+            </div>
+            <label class="pc-check"><input type="checkbox" id="pc-thc"> Automatic torch height control</label>
+            <p class="pc-note">These are starting points. Check them against your cutter's cut chart. The cutting current is set on the cutter itself; it is kept here so you know what to set.</p>
+          </div>
+          <div class="pc-card">
+            <div class="pc-card-head"><h3>Before you cut</h3><button type="button" class="pc-btn small" id="pc-recheck">Check again</button></div>
+            <ul class="pc-list" id="pc-ready"></ul>
+            <div class="pc-btns">
+              <button type="button" class="pc-btn" id="pc-probe">Probe surface</button>
+              <button type="button" class="pc-btn" id="pc-dry">Dry run</button>
+              <button type="button" class="pc-btn" id="pc-test-thc">Test THC</button>
+              <button type="button" class="pc-btn" id="pc-test-io">Test I/O</button>
+            </div>
+            <button type="button" class="pc-go" id="pc-go">Prepare plasma cut</button>
+            <p class="pc-note">Prepare sends the material to the controller. You start the cut with ncSender's own Start button.</p>
+            <div class="pc-msg" id="pc-cut-msg" hidden></div>
+          </div>
+        </div>
+        <div class="pc-card" style="margin-top:14px">
+          <div class="pc-card-head"><h3>Program check</h3><span class="pc-note" id="pc-check-file"></span></div>
+          <ul class="pc-list" id="pc-check"></ul>
+        </div>
+      </div>
+
+      <!-- MATERIALS -->
+      <div class="pc-panel" data-panel="materials" hidden>
+        <div class="pc-card">
+          <div class="pc-card-head"><h3>Material library</h3><span class="pc-note">Click a row to use it on the Cut page.</span></div>
+          <div class="pc-table-wrap">
+            <table class="pc-table pc-mtable">
+              <thead><tr><th>Material</th><th>Thick.</th><th>Current</th><th>Pierce h.</th><th>Delay</th><th>Cut h.</th><th>Speed</th><th>Kerf</th><th>THC</th><th></th></tr></thead>
+              <tbody id="pc-mat-rows"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="pc-card" style="margin-top:14px">
+          <h3>Add a material</h3>
+          <p class="pc-note">It starts as a copy of the material in use. Change its numbers on the Cut page.</p>
+          <div class="pc-grid2">
+            <label class="pc-field"><span>Material name</span><input type="text" id="pc-new-group" maxlength="40" placeholder="Stainless steel"></label>
+            <label class="pc-field"><span>Thickness</span><span class="pc-unit"><input type="number" id="pc-new-thick" step="0.5" min="0" placeholder="3"><em>mm</em></span></label>
+          </div>
+          <div class="pc-row"><button type="button" class="pc-btn" id="pc-add">Add material</button><button type="button" class="pc-btn" id="pc-restore">Add the starting materials again</button></div>
+          <div class="pc-msg" id="pc-mat-msg" hidden></div>
+        </div>
+      </div>
+
+      <!-- CONTROLLER -->
+      <div class="pc-panel" data-panel="controller" hidden>
+        <div class="pc-tiles">
+          <div class="pc-tile"><span class="pc-tile-label">Firmware</span><span class="pc-tile-value" id="pc-c-fw">—</span><span class="pc-tile-sub" id="pc-c-fw-sub"></span></div>
+          <div class="pc-tile"><span class="pc-tile-label">Plasma plugin</span><span class="pc-tile-value" id="pc-c-plugin">—</span><span class="pc-tile-sub" id="pc-c-plugin-sub"></span></div>
+          <div class="pc-tile"><span class="pc-tile-label">Plasma mode</span><span class="pc-tile-value" id="pc-c-mode">—</span><span class="pc-tile-sub">$350</span></div>
+          <div class="pc-tile"><span class="pc-tile-label">Arc ok input</span><span class="pc-tile-value" id="pc-c-arcok">—</span><span class="pc-tile-sub">$367</span></div>
+        </div>
+        <div class="pc-msg" id="pc-c-issues" hidden></div>
+        <div class="pc-card" style="margin-top:14px">
+          <div class="pc-card-head"><h3>Plasma settings on the controller</h3>
+            <div class="pc-row"><button type="button" class="pc-btn small" id="pc-c-read">Read again</button><button type="button" class="pc-btn small primary" id="pc-c-write" disabled>Write changes</button></div></div>
+          <p class="pc-note">Only the settings your grblHAL build has are shown. Changes are written when you press Write changes, and only while the machine is idle. Mode and input changes need a controller restart.</p>
+          <div id="pc-c-settings"></div>
+          <div class="pc-msg" id="pc-c-msg" hidden></div>
+        </div>
+      </div>
+
+      <!-- DIAGNOSTICS -->
+      <div class="pc-panel" data-panel="diagnostics" hidden>
+        <div class="pc-card">
+          <div class="pc-card-head"><h3>Live diagnostics</h3>
+            <label class="pc-check"><input type="checkbox" id="pc-live"> Live readings</label></div>
+          <p class="pc-note">Live readings ask the controller for a full status report once a second while this window is open. Turn them off when you don't need them: each report also shows in ncSender's terminal.</p>
+          <div class="pc-lamps" id="pc-lamps"></div>
+          <div class="pc-row"><span class="pc-note">Last report:</span><span class="pc-mono" id="pc-raw">none yet</span></div>
+        </div>
+        <div class="pc-card" style="margin-top:14px">
+          <div class="pc-card-head"><h3>Inputs and outputs</h3><div class="pc-row"><button type="button" class="pc-btn small" id="pc-io-read">Test I/O</button><button type="button" class="pc-btn small" id="pc-thc-read">Test THC</button></div></div>
+          <div class="pc-msg" id="pc-io-msg">Press Test I/O to ask the controller which plasma plugin and inputs it has.</div>
+        </div>
+      </div>
+
+      <!-- DEVICES -->
+      <div class="pc-panel" data-panel="devices" hidden>
+        <div class="pc-tiles">
+          <div class="pc-tile"><span class="pc-tile-label"><span class="pc-dot" id="pc-d-ctrl-dot"></span> Controller</span><span class="pc-tile-value" id="pc-d-ctrl">—</span><span class="pc-tile-sub" id="pc-d-ctrl-sub"></span></div>
+          <div class="pc-tile"><span class="pc-tile-label"><span class="pc-dot" id="pc-d-cutter-dot"></span> Plasma cutter</span><span class="pc-tile-value" id="pc-d-cutter">—</span><span class="pc-tile-sub" id="pc-d-cutter-sub"></span></div>
+          <div class="pc-tile"><span class="pc-tile-label"><span class="pc-dot" id="pc-d-thc-dot"></span> Torch height control</span><span class="pc-tile-value" id="pc-d-thc">—</span><span class="pc-tile-sub" id="pc-d-thc-sub"></span></div>
+          <div class="pc-tile"><span class="pc-tile-label"><span class="pc-dot" id="pc-d-probe-dot"></span> Floating head</span><span class="pc-tile-value" id="pc-d-probe">—</span><span class="pc-tile-sub" id="pc-d-probe-sub"></span></div>
+        </div>
+        <div class="pc-cols">
+          <div class="pc-card">
+            <h3>Your machine</h3>
+            <label class="pc-field"><span>Machine</span><input type="text" id="pc-n-machine" maxlength="80" placeholder="Plasma table"></label>
+            <label class="pc-field"><span>Plasma cutter</span><input type="text" id="pc-n-cutter" maxlength="60" placeholder="Air plasma cutter, 50 A"></label>
+            <label class="pc-field"><span>Torch height control</span><input type="text" id="pc-n-thc" maxlength="60" placeholder="External THC with up/down outputs"></label>
+            <p class="pc-note">Names only, for the header of the Cut page.</p>
+          </div>
+          <div class="pc-card">
+            <h3>Surface probing</h3>
+            <div class="pc-grid2">
+              <label class="pc-field"><span>Probe speed</span><span class="pc-unit"><input type="number" id="pc-p-feed" step="10" min="10"><em>mm/min</em></span></label>
+              <label class="pc-field"><span>Search down at most</span><span class="pc-unit"><input type="number" id="pc-p-dist" step="1" min="1"><em>mm</em></span></label>
+              <label class="pc-field"><span>Floating head travel</span><span class="pc-unit"><input type="number" id="pc-p-off" step="0.1" min="0"><em>mm</em></span></label>
+              <label class="pc-field"><span>Then lift to</span><span class="pc-unit"><input type="number" id="pc-p-lift" step="1" min="1"><em>mm</em></span></label>
+            </div>
+            <p class="pc-note">Probe surface lowers the torch until the probe input trips (floating head switch or ohmic contact), sets Z0 at the plate surface, and lifts. Floating head travel is how far the head moves before its switch trips; use 0 for ohmic sensing.</p>
+          </div>
+        </div>
+        <div class="pc-card" style="margin-top:14px">
+          <h3>Program check</h3>
+          <label class="pc-check"><input type="checkbox" id="pc-o-check"> Check every program when it loads</label>
+          <label class="pc-check"><input type="checkbox" id="pc-o-notice"> Show a notice in ncSender when a program has a problem</label>
+        </div>
+      </div>
+
+      <!-- CONSUMABLES -->
+      <div class="pc-panel" data-panel="consumables" hidden>
+        <div class="pc-tiles">
+          <div class="pc-tile"><span class="pc-tile-label">Pierces, all time</span><span class="pc-tile-value" id="pc-u-pierces">0</span><span class="pc-tile-sub" id="pc-u-jobs"></span></div>
+          <div class="pc-tile"><span class="pc-tile-label">Arc-on time, all time</span><span class="pc-tile-value" id="pc-u-arc">0 s</span><span class="pc-tile-sub">From ncSender's time estimate</span></div>
+        </div>
+        <div class="pc-cols" id="pc-u-cards"></div>
+        <div class="pc-card" style="margin-top:14px">
+          <h3>Recent jobs</h3>
+          <div class="pc-table-wrap"><table class="pc-table"><thead><tr><th>When</th><th>Program</th><th>Pierces</th><th>Arc on</th><th>Finished</th></tr></thead><tbody id="pc-u-hist"></tbody></table></div>
+          <p class="pc-note">Counted when a job ends, up to the line it reached. Dry runs and Check mode are not counted.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="pc-modal" id="pc-modal" hidden>
+    <div class="pc-modal-box" role="dialog" aria-modal="true" aria-labelledby="pc-modal-title">
+      <h3 id="pc-modal-title"></h3>
+      <div class="pc-modal-text" id="pc-modal-text"></div>
+      <div class="pc-modal-btns"><button type="button" class="pc-btn" id="pc-modal-no">Cancel</button><button type="button" class="pc-btn primary" id="pc-modal-yes">OK</button></div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* PC-CORE-START: the window's logic without the page, so tests can run it on its own. */
+var PC = (function () {
+  var PLASMA_MODES = ['Off', 'Voltage', 'Up/down', 'Arc ok'];
+
+  // The grblHAL plasma plugin settings this window shows and can change.
+  // kind: 'mode' | 'num' | 'int' | 'port'. reboot: the controller must be
+  // restarted before the change works.
+  var SETTINGS = [
+    { id: '350', label: 'Plasma mode', kind: 'mode', reboot: true, help: 'How the controller handles the torch height. Up/down: an external THC gives UP and DOWN signals. Voltage: the controller reads the arc voltage itself. Arc ok: no height control, only the arc ok signal.' },
+    { id: '351', label: 'THC delay', unit: 's', kind: 'num', min: 0, max: 60, help: 'Time from the start of the cut until height control begins.' },
+    { id: '352', label: 'THC threshold', unit: 'V', kind: 'num', min: 0, max: 100, help: 'How far the arc voltage may drift from the target before Z is corrected (voltage mode).' },
+    { id: '356', label: 'Anti-dive (VAD) threshold', unit: '%', kind: 'int', min: 0, max: 100, help: 'Height control is held while the speed falls below this share of the cutting speed, for example in corners.' },
+    { id: '357', label: 'Void override', unit: '%', kind: 'int', min: 0, max: 100, help: 'Higher values need a larger voltage jump to hold height control over a hole or edge.' },
+    { id: '358', label: 'Arc fail timeout', unit: 's', kind: 'num', min: 0, max: 60, help: 'How long to wait for arc ok after the torch is switched on.' },
+    { id: '359', label: 'Arc retry delay', unit: 's', kind: 'num', min: 0, max: 60, help: 'Time between a failed arc start and the next try.' },
+    { id: '360', label: 'Arc max retries', kind: 'int', min: 0, max: 10, help: 'How many times the controller tries to start the arc.' },
+    { id: '364', label: 'Arc ok high', unit: 'V', kind: 'num', min: 0, max: 400, help: 'Voltage mode: above this the arc is not ok.' },
+    { id: '365', label: 'Arc ok low', unit: 'V', kind: 'num', min: 0, max: 400, help: 'Voltage mode: below this the arc is not ok.' },
+    { id: '353', label: 'THC P gain', kind: 'num', min: 0, max: 1000, help: 'Voltage mode: proportional gain of the height controller.' },
+    { id: '354', label: 'THC I gain', kind: 'num', min: 0, max: 1000, help: 'Voltage mode: integral gain.' },
+    { id: '355', label: 'THC D gain', kind: 'num', min: 0, max: 1000, help: 'Voltage mode: derivative gain.' },
+    { id: '361', label: 'Arc voltage scale', kind: 'num', min: -100000, max: 100000, help: 'Scales the arc voltage input to real volts.' },
+    { id: '362', label: 'Arc voltage offset', kind: 'num', min: -100000, max: 100000, help: 'Makes the reading zero with no arc.' },
+    { id: '363', label: 'Height per volt', unit: 'mm', kind: 'num', min: 0, max: 10, help: 'How far the torch moves to change the arc voltage by one volt.' },
+    { id: '682', label: 'Z feed factor', unit: '%', kind: 'int', min: 1, max: 100, help: 'Z speed for height corrections, as a share of the XY speed.' },
+    { id: '367', label: 'Arc ok input', kind: 'port', reboot: true, help: 'Aux input that carries the arc ok (transfer) signal from the cutter or THC.' },
+    { id: '369', label: 'THC up input', kind: 'port', reboot: true, help: 'Aux input for the UP signal from an external THC (up/down mode).' },
+    { id: '368', label: 'THC down input', kind: 'port', reboot: true, help: 'Aux input for the DOWN signal from an external THC (up/down mode).' },
+    { id: '366', label: 'Arc voltage input', kind: 'port', reboot: true, help: 'Analog aux input for the arc voltage (voltage mode).' }
+  ];
+
+  function num(v) {
+    if (v === null || v === undefined || v === '') return null;
+    var n = Number(v);
+    return isFinite(n) ? n : null;
+  }
+
+  function settingValue(fw, id) {
+    var s = fw && fw.settings && fw.settings[id];
+    if (s === undefined || s === null) return null;
+    if (typeof s === 'object') return s.value === undefined || s.value === null ? null : String(s.value);
+    return String(s);
+  }
+
+  // What the firmware settings say about plasma on this controller.
+  function parseFirmware(fw) {
+    var out = { known: false, plugin: false, mode: null, modeName: '', laserMode: null, reportInches: null, ports: {}, values: {}, problems: [], warnings: [] };
+    if (!fw || !fw.settings || typeof fw.settings !== 'object') return out;
+    var keys = 0;
+    for (var k in fw.settings) if (Object.prototype.hasOwnProperty.call(fw.settings, k)) keys++;
+    if (!keys) return out;
+    out.known = true;
+    for (var i = 0; i < SETTINGS.length; i++) {
+      var v = settingValue(fw, SETTINGS[i].id);
+      if (v !== null) out.values[SETTINGS[i].id] = v;
+    }
+    out.plugin = settingValue(fw, '350') !== null;
+    var lm = num(settingValue(fw, '32'));
+    out.laserMode = lm === null ? null : lm === 1;
+    var ri = num(settingValue(fw, '13'));
+    out.reportInches = ri === null ? null : (ri & 1) === 1;
+    if (!out.plugin) {
+      out.problems.push('The controller has no plasma settings ($350 to $369). Flash a grblHAL build with the plasma plugin.');
+      return out;
+    }
+    var mode = num(settingValue(fw, '350'));
+    out.mode = mode;
+    out.modeName = mode !== null && PLASMA_MODES[mode] ? PLASMA_MODES[mode] : 'Unknown';
+    function port(id) {
+      var p = num(settingValue(fw, id));
+      return p === null ? null : p;
+    }
+    out.ports = { arcVoltage: port('366'), arcOk: port('367'), down: port('368'), up: port('369') };
+    if (mode === 0) out.problems.push('Plasma mode is Off ($350 = 0). Choose Up/down, Voltage or Arc ok.');
+    if (mode !== 0 && out.ports.arcOk !== null && out.ports.arcOk < 0) out.problems.push('No arc ok input is set ($367). The controller cannot tell when the arc has started.');
+    if (mode === 2) {
+      if (out.ports.up !== null && out.ports.up < 0) out.problems.push('Up/down mode, but no THC up input is set ($369).');
+      if (out.ports.down !== null && out.ports.down < 0) out.problems.push('Up/down mode, but no THC down input is set ($368).');
+    }
+    if (mode === 1 && out.ports.arcVoltage !== null && out.ports.arcVoltage < 0) out.problems.push('Voltage mode, but no arc voltage input is set ($366).');
+    if (out.laserMode) out.warnings.push('Laser mode is on ($32 = 1). Turn it off for plasma: in laser mode the torch is switched by the moves.');
+    if (out.reportInches) out.warnings.push('Positions are reported in inches ($13 = 1). Probe surface needs millimetres ($13 = 0).');
+    return out;
+  }
+
+  // "[VER:1.1f.20250102:]", "[OPT:...]", "[NEWOPT:...,THC]", "[PLUGIN:PLASMA (Up/down) v0.27]", "[AUX IO:4,4,1,0]", "[FIRMWARE:grblHAL]"
+  function parseInfo(lines) {
+    var out = { firmware: '', version: '', plasma: '', thcOption: false, auxIn: null, auxOut: null };
+    for (var i = 0; i < lines.length; i++) {
+      var l = String(lines[i]).replace(/^\s+|\s+$/g, '');
+      var m;
+      if ((m = /^\[VER:([^:\]]*)/.exec(l))) out.version = m[1];
+      else if ((m = /^\[FIRMWARE:([^\]]*)\]/.exec(l))) out.firmware = m[1];
+      else if ((m = /^\[PLUGIN:(PLASMA[^\]]*)\]/i.exec(l))) out.plasma = m[1];
+      else if ((m = /^\[NEWOPT:([^\]]*)\]/.exec(l))) out.thcOption = /(^|,)THC(,|$)/.test(m[1]);
+      else if ((m = /^\[AUX IO:(\d+)\s*,\s*(\d+)/i.exec(l))) { out.auxIn = Number(m[1]); out.auxOut = Number(m[2]); }
+    }
+    return out;
+  }
+
+  var THC_LETTERS = { A: 'arcOk', T: 'torchOn', E: 'enabled', O: 'ohmic', F: 'floatSwitch', B: 'breakaway', R: 'active', V: 'velocityLock', H: 'voidLock', U: 'up', D: 'down' };
+
+  // "|THC:123.4,ATEU" in a grblHAL status report.
+  function parseThc(status) {
+    if (typeof status !== 'string') return null;
+    var m = /\|THC:([-+]?\d*\.?\d+)(?:,([A-Z]*))?/.exec(status);
+    if (!m) return null;
+    var out = { volts: Number(m[1]), signals: {} };
+    for (var k in THC_LETTERS) out.signals[THC_LETTERS[k]] = false;
+    var letters = m[2] || '';
+    for (var i = 0; i < letters.length; i++) if (THC_LETTERS[letters.charAt(i)]) out.signals[THC_LETTERS[letters.charAt(i)]] = true;
+    return out;
+  }
+
+  function statusField(status, name) {
+    if (typeof status !== 'string') return null;
+    var m = new RegExp('\\|' + name + ':([^|>]*)').exec(status);
+    return m ? m[1] : null;
+  }
+
+  // The eight lamps of the Diagnostics page: true, false or null (unknown).
+  function lamps(thc, pins) {
+    var s = thc ? thc.signals : null;
+    var p = typeof pins === 'string' ? pins : null;
+    return [
+      { key: 'arcOk', label: 'Arc OK', on: s ? s.arcOk : null },
+      { key: 'torchOn', label: 'Torch ON', on: s ? s.torchOn : null },
+      { key: 'up', label: 'THC UP', on: s ? s.up : null },
+      { key: 'down', label: 'THC DOWN', on: s ? s.down : null },
+      { key: 'float', label: 'Floating head', on: s && s.floatSwitch ? true : (p !== null ? p.indexOf('P') >= 0 : (s ? false : null)) },
+      { key: 'breakaway', label: 'Breakaway', on: s ? s.breakaway : null },
+      { key: 'estop', label: 'Emergency stop', on: p !== null ? p.indexOf('E') >= 0 : null },
+      { key: 'antiDive', label: 'Anti-dive', on: s ? (s.velocityLock || s.voidLock) : null }
+    ];
+  }
+
+  function thcState(thc, fwInfo) {
+    if (fwInfo && fwInfo.known && !fwInfo.plugin) return { text: 'Not available', tone: 'bad' };
+    if (fwInfo && fwInfo.mode === 0) return { text: 'Off', tone: 'warn' };
+    if (!thc) return { text: 'Offline', tone: 'off' };
+    if (thc.signals.velocityLock || thc.signals.voidLock) return { text: 'Anti-dive hold', tone: 'warn' };
+    if (thc.signals.active) return { text: 'Active', tone: 'good' };
+    if (thc.signals.enabled) return { text: 'Ready', tone: 'good' };
+    return { text: 'Disabled', tone: 'warn' };
+  }
+
+  function machine(state) {
+    var ms = state && state.machineState ? state.machineState : {};
+    var job = state ? state.jobLoaded : null;
+    return {
+      connected: ms.connected === true,
+      status: typeof ms.status === 'string' ? ms.status : 'Unknown',
+      homed: ms.homed === true,
+      pins: typeof ms.Pn === 'string' ? ms.Pn : '',
+      wpos: parseXyz(ms.WPos),
+      jobStatus: job && job.status ? job.status : null,
+      fileName: job && job.filename ? job.filename : ''
+    };
+  }
+
+  function parseXyz(csv) {
+    if (typeof csv !== 'string') return null;
+    var p = csv.split(',');
+    if (p.length < 3) return null;
+    var x = Number(p[0]), y = Number(p[1]), z = Number(p[2]);
+    return isFinite(x) && isFinite(y) && isFinite(z) ? { x: x, y: y, z: z } : null;
+  }
+
+  // Anything that sends to the controller (probing, settings, the material) needs this.
+  function canAct(m) {
+    if (!m.connected) return { ok: false, reason: 'The controller is not connected.' };
+    if (m.jobStatus === 'running' || m.jobStatus === 'paused') return { ok: false, reason: 'A job is running or paused.' };
+    if (m.status !== 'Idle') return { ok: false, reason: 'The machine is ' + (m.status === 'Unknown' ? 'not ready' : m.status) + '. It must be Idle.' };
+    return { ok: true, reason: '' };
+  }
+
+  function round3(n) { return Math.round(n * 1000) / 1000; }
+
+  // Surface probing in absolute coordinates, so no G91 is left behind if the
+  // probe fails. The torch stops on the plate; with a floating head the
+  // switch trips after the head has travelled switchOffset, so the plate
+  // surface is switchOffset above the trip point.
+  function probeLines(probe, wpos) {
+    if (!wpos) return null;
+    var target = round3(wpos.z - probe.distance);
+    return [
+      'G21 G90',
+      'G38.2 Z' + target + ' F' + round3(probe.feed),
+      'G10 L20 P0 Z' + round3(-probe.switchOffset),
+      'G0 Z' + round3(probe.retract)
+    ];
+  }
+
+  function settingById(id) {
+    for (var i = 0; i < SETTINGS.length; i++) if (SETTINGS[i].id === id) return SETTINGS[i];
+    return null;
+  }
+
+  // Checks one typed value; returns { ok, value, error }.
+  function checkSetting(id, raw, auxIn) {
+    var def = settingById(id);
+    if (!def) return { ok: false, error: 'Unknown setting.' };
+    var s = String(raw === null || raw === undefined ? '' : raw).replace(/^\s+|\s+$/g, '');
+    if (s === '' || !/^[-+]?(\d+\.?\d*|\.\d+)$/.test(s)) return { ok: false, error: def.label + ': enter a number.' };
+    var n = Number(s);
+    if (def.kind === 'mode') {
+      if (n !== Math.floor(n) || n < 0 || n > 3) return { ok: false, error: def.label + ': choose one of the modes.' };
+      return { ok: true, value: String(n) };
+    }
+    if (def.kind === 'port') {
+      if (n !== Math.floor(n) || n < -1) return { ok: false, error: def.label + ': use -1 (none) or an input number.' };
+      if (auxIn !== null && auxIn !== undefined && n >= auxIn && id !== '366') return { ok: false, error: def.label + ': this controller has ' + auxIn + ' aux inputs (0 to ' + (auxIn - 1) + ').' };
+      return { ok: true, value: String(n) };
+    }
+    if (def.kind === 'int' && n !== Math.floor(n)) return { ok: false, error: def.label + ': use a whole number.' };
+    if (n < def.min || n > def.max) return { ok: false, error: def.label + ': use ' + def.min + ' to ' + def.max + '.' };
+    return { ok: true, value: String(n) };
+  }
+
+  // Lines to write the changed settings, in order; nothing when one is wrong.
+  function settingWrites(changes, current, auxIn) {
+    var lines = [], errors = [], reboot = false;
+    for (var id in changes) {
+      if (!Object.prototype.hasOwnProperty.call(changes, id)) continue;
+      var r = checkSetting(id, changes[id], auxIn);
+      if (!r.ok) { errors.push(r.error); continue; }
+      if (current && current[id] !== undefined && Number(current[id]) === Number(r.value)) continue;
+      lines.push('$' + id + '=' + r.value);
+      if (settingById(id).reboot) reboot = true;
+    }
+    return { lines: errors.length ? [] : lines, errors: errors, reboot: reboot };
+  }
+
+  function groups(materials) {
+    var out = [];
+    var index = {};
+    for (var i = 0; i < materials.length; i++) {
+      var g = materials[i].group;
+      if (index[g] === undefined) { index[g] = out.length; out.push({ name: g, items: [] }); }
+      out[index[g]].items.push(materials[i]);
+    }
+    for (var j = 0; j < out.length; j++) out[j].items.sort(function (a, b) { return a.thickness - b.thickness; });
+    return out;
+  }
+
+  // The checks before a cut. Each { label, state: 'pass' | 'warn' | 'fail', note }.
+  function readiness(opt) {
+    var out = [];
+    var m = opt.machine;
+    out.push(m.connected ? { label: 'Controller connected', state: 'pass' } : { label: 'Controller connected', state: 'fail', note: 'Connect the controller in ncSender.' });
+    var act = canAct(m);
+    if (m.connected) out.push(act.ok ? { label: 'Machine idle', state: 'pass' } : { label: 'Machine idle', state: 'fail', note: act.reason });
+    var fw = opt.firmware;
+    if (!fw || !fw.known) out.push({ label: 'Plasma firmware', state: 'warn', note: 'The firmware settings have not been read yet.' });
+    else if (fw.problems.length) out.push({ label: 'Plasma firmware', state: 'fail', note: fw.problems[0] });
+    else out.push({ label: 'Plasma firmware', state: fw.warnings.length ? 'warn' : 'pass', note: fw.warnings[0] || ('grblHAL plasma, ' + fw.modeName + ' mode') });
+    var r = opt.report;
+    if (!r) out.push({ label: 'Program', state: 'fail', note: 'Load a program in ncSender first.' });
+    else if (r.dryRunCopy) out.push({ label: 'Program', state: 'fail', note: 'The loaded program is a dry-run copy. Load the original program to cut.' });
+    else if (!r.ok) out.push({ label: 'Program', state: 'fail', note: r.errors[0] });
+    else out.push({ label: 'Program', state: r.warnings.length ? 'warn' : 'pass', note: r.warnings[0] || (r.stats.pierces + ' pierce' + (r.stats.pierces === 1 ? '' : 's') + ', ' + r.stats.cutLengthMm + ' mm of cut') });
+    out.push(opt.material ? { label: 'Material', state: 'pass', note: opt.materialName } : { label: 'Material', state: 'fail', note: 'Choose a material.' });
+    if (opt.consumablesDue && opt.consumablesDue.length) out.push({ label: 'Consumables', state: 'warn', note: opt.consumablesDue.join(' and ') + ' reached the limit you set.' });
+    if (m.connected && !m.homed) out.push({ label: 'Homed', state: 'warn', note: 'The machine has not been homed.' });
+    return out;
+  }
+
+  function verdict(checks) {
+    var fail = false, warn = false;
+    for (var i = 0; i < checks.length; i++) {
+      if (checks[i].state === 'fail') fail = true;
+      if (checks[i].state === 'warn') warn = true;
+    }
+    return fail ? 'fail' : warn ? 'warn' : 'pass';
+  }
+
+  function duration(sec) {
+    sec = Math.max(0, Math.round(sec || 0));
+    var h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+    if (h) return h + ' h ' + (m < 10 ? '0' : '') + m + ' min';
+    if (m) return m + ' min ' + (s < 10 ? '0' : '') + s + ' s';
+    return s + ' s';
+  }
+
+  function share(used, limit) {
+    if (!limit || limit <= 0) return null;
+    return Math.min(1, Math.max(0, used / limit));
+  }
+
+  return { SETTINGS: SETTINGS, PLASMA_MODES: PLASMA_MODES, parseFirmware: parseFirmware, parseInfo: parseInfo, parseThc: parseThc, statusField: statusField, lamps: lamps, thcState: thcState, machine: machine, canAct: canAct, probeLines: probeLines, checkSetting: checkSetting, settingWrites: settingWrites, settingById: settingById, groups: groups, readiness: readiness, verdict: verdict, duration: duration, share: share };
+})();
+/* PC-CORE-END */
+
+(function () {
+  var PLUGIN_ID = 'com.gedasdev.plasmacontrol';
+  var SERVER_PORT = '__SERVER_PORT__';
+  var API_BASE = (window.location && /^https?:/.test(window.location.origin)) ? window.location.origin : ('http://localhost:' + SERVER_PORT);
+  var SOURCE = 'plasma-control';
+  var root = document.getElementById('pc-root');
+  if (!root) return;
+  function $(id) { return document.getElementById(id); }
+  function esc(t) { return String(t == null ? '' : t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function fmt(n, d) { if (n === null || n === undefined || !isFinite(n)) return '—'; var p = Math.pow(10, d === undefined ? 2 : d); return String(Math.round(n * p) / p); }
+
+  var S = {
+    cfg: null, defaults: [], usage: null, report: null, reportFile: '', programKey: null,
+    server: {}, fw: PC.parseFirmware(null), fwRaw: null, info: null, thc: null, raw: '', rawAt: 0,
+    running: false, page: 'cut', live: false, edits: {}, busy: false, closed: false
+  };
+  var timers = [];
+  var listeners = [];
+
+  // ---------- talking to ncSender ----------
+
+  function getJson(path) {
+    return fetch(API_BASE + path, { cache: 'no-store' }).then(function (r) {
+      if (!r.ok) throw new Error('ncSender answered ' + r.status);
+      return r.json();
+    });
+  }
+
+  function ask(action, extra) {
+    var body = { action: action };
+    if (extra) for (var k in extra) body[k] = extra[k];
+    return fetch(API_BASE + '/api/plugins/' + encodeURIComponent(PLUGIN_ID) + '/request', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+    }).then(function (r) {
+      return r.json().catch(function () { return null; }).then(function (j) {
+        if (!r.ok || !j) throw new Error((j && (j.error && j.error.message || j.error)) || 'The plugin did not answer (' + r.status + ').');
+        return j;
+      });
+    });
+  }
+
+  function send(command, quiet) {
+    var meta = { sourceId: SOURCE };
+    if (quiet) { meta.silent = true; meta.quiet = { terminalCommand: true, terminalResponse: true, logCommand: true, logResponse: true }; }
+    return fetch(API_BASE + '/api/send-command', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ command: command, meta: meta })
+    }).then(function (r) {
+      if (!r.ok) return r.text().then(function (t) { throw new Error(t || ('ncSender answered ' + r.status)); });
+      return r.json().catch(function () { return {}; });
+    });
+  }
+
+  function sendLines(lines) {
+    var i = 0;
+    function next() {
+      if (i >= lines.length) return Promise.resolve();
+      var line = lines[i++];
+      return send(line, false).then(next);
+    }
+    return next();
+  }
+
+  var saveTimer = null;
+  function saveCfg() {
+    if (!S.cfg) return;
+    $('pc-saved').textContent = 'Saving…';
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(function () {
+      fetch(API_BASE + '/api/plugins/' + encodeURIComponent(PLUGIN_ID) + '/settings', {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(S.cfg)
+      }).then(function (r) {
+        $('pc-saved').textContent = r.ok ? 'Saved' : 'Not saved';
+      }, function () { $('pc-saved').textContent = 'Not saved: ncSender could not be reached'; });
+    }, 600);
+  }
+
+  // ---------- state from ncSender ----------
+
+  function merge(into, from) {
+    if (!from || typeof from !== 'object') return into;
+    for (var k in from) {
+      if (!Object.prototype.hasOwnProperty.call(from, k)) continue;
+      var v = from[k];
+      if (v && typeof v === 'object' && !(v instanceof Array) && into[k] && typeof into[k] === 'object' && !(into[k] instanceof Array)) merge(into[k], v);
+      else into[k] = v;
+    }
+    return into;
+  }
+
+  function mach() { return PC.machine(S.server); }
+
+  var lineWatchers = [];
+  function watchLines(fn, ms) {
+    var w = { fn: fn, until: Date.now() + ms };
+    lineWatchers.push(w);
+    return w;
+  }
+
+  function onLine(line) {
+    if (typeof line !== 'string') return;
+    var l = line.replace(/^\s+|\s+$/g, '');
+    if (l.charAt(0) === '<' && l.charAt(l.length - 1) === '>') {
+      S.raw = l;
+      S.rawAt = Date.now();
+      var t = PC.parseThc(l);
+      if (t) S.thc = t;
+      var pn = PC.statusField(l, 'Pn');
+      if (pn !== null) S.server.machineState = merge(S.server.machineState || {}, { Pn: pn });
+      else if (/\|/.test(l)) S.server.machineState = merge(S.server.machineState || {}, { Pn: '' });
+      renderLive();
+    }
+    var now = Date.now();
+    lineWatchers = lineWatchers.filter(function (w) { return w.until > now; });
+    for (var i = 0; i < lineWatchers.length; i++) { try { lineWatchers[i].fn(l); } catch (e) { /* keep going */ } }
+  }
+
+  function onMessage(evt) {
+    var d = evt && evt.data;
+    if (!d || typeof d !== 'object') return;
+    if (d.type === 'server-state-update' && d.state) {
+      merge(S.server, d.state);
+      afterState();
+    } else if (d.type === 'cnc-data') {
+      var data = d.data;
+      if (typeof data === 'string') data.split(/\r?\n/).forEach(onLine);
+      else if (data && typeof data.data === 'string') onLine(data.data);
+    }
+  }
+
+  function afterState() {
+    var m = mach();
+    var wasRunning = S.lastJob === 'running' || S.lastJob === 'paused';
+    S.lastJob = m.jobStatus;
+    if (wasRunning && m.jobStatus !== 'running' && m.jobStatus !== 'paused') {
+      timers.push(setTimeout(function () { ask('hello').then(function (j) { if (j.ok) loadUsage(j.usage); }, function () {}); }, 1000));
+    }
+    var key = m.fileName + '|' + (S.server.jobLoaded && S.server.jobLoaded.loadedAt || '');
+    if (key !== S.programKey) {
+      S.programKey = key;
+      runCheck();
+    }
+    renderMachine();
+  }
+
+  // ---------- pages ----------
+
+  var PAGES = {
+    cut: { title: 'Cut', sub: function () { return machineLine(); } },
+    materials: { title: 'Materials', sub: function () { return 'Cutting parameters by material and thickness'; } },
+    controller: { title: 'Controller', sub: function () { return 'grblHAL plasma plugin: what it has and how it is set'; } },
+    diagnostics: { title: 'Diagnostics', sub: function () { return 'Controller signals, read live'; } },
+    devices: { title: 'Devices', sub: function () { return 'The parts of your plasma table'; } },
+    consumables: { title: 'Consumables', sub: function () { return 'Pierces and arc-on time since each part was replaced'; } }
+  };
+
+  function machineLine() {
+    var c = S.cfg;
+    if (!c) return '';
+    var parts = [c.machineName, c.thcName, c.cutterName].filter(function (s) { return s; });
+    return parts.length ? parts.join(' · ') : 'Name your machine, cutter and THC on the Devices page';
+  }
+
+  function showPage(p) {
+    if (!PAGES[p]) p = 'cut';
+    S.page = p;
+    var btns = root.querySelectorAll('.pc-nav-btn');
+    for (var i = 0; i < btns.length; i++) btns[i].classList.toggle('active', btns[i].getAttribute('data-page') === p);
+    var panels = root.querySelectorAll('.pc-panel');
+    for (var j = 0; j < panels.length; j++) panels[j].hidden = panels[j].getAttribute('data-panel') !== p;
+    $('pc-page-title').textContent = PAGES[p].title;
+    $('pc-page-sub').textContent = PAGES[p].sub();
+    $('pc-body').scrollTop = 0;
+    if (p === 'controller') renderController();
+    if (p === 'consumables') renderUsage();
+  }
+
+  // ---------- modal ----------
+
+  var modalDone = null;
+  function confirmBox(title, html, yes, danger) {
+    return new Promise(function (resolve) {
+      $('pc-modal-title').textContent = title;
+      $('pc-modal-text').innerHTML = html;
+      $('pc-modal-yes').textContent = yes || 'OK';
+      $('pc-modal-yes').className = 'pc-btn ' + (danger ? 'danger' : 'primary');
+      $('pc-modal').hidden = false;
+      modalDone = function (v) { $('pc-modal').hidden = true; modalDone = null; resolve(v); };
+      $('pc-modal-yes').focus();
+    });
+  }
+
+  function msg(id, text, tone) {
+    var el = $(id);
+    el.hidden = !text;
+    el.className = 'pc-msg' + (tone ? ' ' + tone : '');
+    el.innerHTML = text || '';
+  }
+
+  // ---------- materials ----------
+
+  function material() {
+    if (!S.cfg) return null;
+    for (var i = 0; i < S.cfg.materials.length; i++) if (S.cfg.materials[i].id === S.cfg.selectedMaterialId) return S.cfg.materials[i];
+    return null;
+  }
+
+  function materialLabel(m) {
+    return m ? m.group + (m.thickness ? ' ' + fmt(m.thickness) + ' mm' : '') : '';
+  }
+
+  var FIELDS = [
+    { id: 'pc-ph', key: 'pierceHeight', min: 0.1, max: 50 },
+    { id: 'pc-ch', key: 'cutHeight', min: 0.1, max: 50 },
+    { id: 'pc-pd', key: 'pierceDelay', min: 0, max: 30 },
+    { id: 'pc-fr', key: 'feed', min: 1, max: 50000 },
+    { id: 'pc-ca', key: 'amps', min: 0, max: 400 },
+    { id: 'pc-kw', key: 'kerf', min: 0, max: 20 }
+  ];
+
+  function renderMaterial() {
+    var m = material();
+    var gs = PC.groups(S.cfg ? S.cfg.materials : []);
+    var sel = $('pc-group');
+    sel.innerHTML = '';
+    for (var i = 0; i < gs.length; i++) {
+      var o = document.createElement('option');
+      o.value = gs[i].name;
+      o.textContent = gs[i].name;
+      sel.appendChild(o);
+    }
+    if (m) sel.value = m.group;
+    var chips = $('pc-chips');
+    chips.innerHTML = '';
+    var g = null;
+    for (var j = 0; j < gs.length; j++) if (m && gs[j].name === m.group) g = gs[j];
+    if (g) g.items.forEach(function (it) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'pc-chip' + (it.id === m.id ? ' active' : '');
+      b.textContent = it.thickness ? fmt(it.thickness) + 'mm' : 'Any';
+      b.setAttribute('data-id', it.id);
+      chips.appendChild(b);
+    });
+    FIELDS.forEach(function (f) {
+      var el = $(f.id);
+      if (document.activeElement !== el) el.value = m ? fmt(m[f.key], 3) : '';
+      el.classList.remove('pc-invalid');
+      el.disabled = !m;
+    });
+    $('pc-thc').checked = !!(m && m.thc);
+    $('pc-thc').disabled = !m;
+    $('pc-t-amps').textContent = m && m.amps ? fmt(m.amps, 0) + ' A' : '— A';
+    renderMaterialRows();
+    renderReady();
+  }
+
+  function selectMaterial(id) {
+    if (!S.cfg) return;
+    S.cfg.selectedMaterialId = id;
+    saveCfg();
+    renderMaterial();
+    runCheck();
+  }
+
+  function renderMaterialRows() {
+    var body = $('pc-mat-rows');
+    body.innerHTML = '';
+    if (!S.cfg) return;
+    var gs = PC.groups(S.cfg.materials);
+    gs.forEach(function (g) {
+      g.items.forEach(function (m) {
+        var tr = document.createElement('tr');
+        if (m.id === S.cfg.selectedMaterialId) tr.className = 'sel';
+        tr.setAttribute('data-id', m.id);
+        tr.style.cursor = 'pointer';
+        tr.innerHTML = '<td data-label="Material">' + esc(m.group) + '</td><td class="num" data-label="Thickness">' + fmt(m.thickness) + ' mm</td><td class="num" data-label="Current">' + (m.amps ? fmt(m.amps, 0) + ' A' : '—') +
+          '</td><td class="num" data-label="Pierce height">' + fmt(m.pierceHeight) + ' mm</td><td class="num" data-label="Pierce delay">' + fmt(m.pierceDelay) + ' s</td><td class="num" data-label="Cut height">' + fmt(m.cutHeight) +
+          ' mm</td><td class="num" data-label="Speed">' + fmt(m.feed, 0) + ' mm/min</td><td class="num" data-label="Kerf">' + (m.kerf ? fmt(m.kerf) + ' mm' : '—') + '</td><td data-label="THC">' + (m.thc ? 'On' : 'Off') +
+          '</td><td class="pc-mdel"><button type="button" class="pc-btn small danger" data-del="' + esc(m.id) + '">Delete</button></td>';
+        body.appendChild(tr);
+      });
+    });
+  }
+
+  function newId(group, thick) {
+    var base = (group.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'm') + '-' + String(thick).replace('.', '_');
+    var id = base.substring(0, 36), n = 2;
+    var taken = {};
+    S.cfg.materials.forEach(function (m) { taken[m.id] = true; });
+    while (taken[id]) id = base.substring(0, 33) + '-' + (n++);
+    return id;
+  }
+
+  // ---------- program check ----------
+
+  var checking = false, checkAgain = false;
+  function runCheck() {
+    if (!S.cfg) return;
+    if (checking) { checkAgain = true; return; }
+    checking = true;
+    checkAgain = false;
+    function done() {
+      checking = false;
+      if (checkAgain && !S.closed) runCheck();
+    }
+    ask('check', { materialId: S.cfg.selectedMaterialId }).then(function (j) {
+      S.report = j && j.ok ? j.report : null;
+      renderCheck();
+      done();
+    }, function () { S.report = null; renderCheck(); done(); });
+  }
+
+  function renderCheck() {
+    var r = S.report;
+    var list = $('pc-check');
+    list.innerHTML = '';
+    var m = mach();
+    $('pc-check-file').textContent = m.fileName || '';
+    function add(tone, text) {
+      var li = document.createElement('li');
+      li.innerHTML = '<span class="pc-dot ' + tone + '"></span><span>' + esc(text) + '</span>';
+      list.appendChild(li);
+    }
+    if (!r) {
+      add('', 'No program is loaded.');
+      $('pc-t-prog').textContent = 'None';
+      $('pc-t-prog').className = 'pc-tile-value off';
+      $('pc-t-prog-sub').textContent = 'Load a program in ncSender';
+    } else {
+      r.errors.forEach(function (e) { add('bad', e); });
+      r.warnings.forEach(function (e) { add('warn', e); });
+      r.info.forEach(function (e) { add('', e); });
+      if (r.ok && !r.warnings.length) add('good', 'Nothing to fix.');
+      $('pc-t-prog').textContent = r.stats.pierces + ' pierce' + (r.stats.pierces === 1 ? '' : 's');
+      $('pc-t-prog').className = 'pc-tile-value ' + (r.ok ? (r.warnings.length ? 'warn' : 'good') : 'bad');
+      $('pc-t-prog-sub').textContent = (r.stats.cutLengthMm / 1000).toFixed(2) + ' m of cut' + (r.stats.cutFeed ? ' at ' + r.stats.cutFeed + ' mm/min' : '');
+    }
+    renderReady();
+  }
+
+  function dueList() {
+    var out = [];
+    if (S.usage && S.usage.consumables) for (var k in S.usage.consumables) if (S.usage.consumables[k].due) out.push(S.usage.consumables[k].name);
+    return out;
+  }
+
+  function readiness() {
+    var m = material();
+    return PC.readiness({ machine: mach(), firmware: S.fw, report: S.report, material: m, materialName: materialLabel(m), consumablesDue: dueList() });
+  }
+
+  function renderReady() {
+    var checks = readiness();
+    var list = $('pc-ready');
+    list.innerHTML = '';
+    checks.forEach(function (c) {
+      var li = document.createElement('li');
+      var tone = c.state === 'pass' ? 'good' : c.state === 'warn' ? 'warn' : 'bad';
+      li.innerHTML = '<span class="pc-dot ' + tone + '"></span><span><b>' + esc(c.label) + '</b>' + (c.note ? ': ' + esc(c.note) : '') + '</span>';
+      list.appendChild(li);
+    });
+    var v = PC.verdict(checks);
+    $('pc-dot-cut').className = 'pc-dot ' + (v === 'pass' ? 'good' : v === 'warn' ? 'warn' : 'bad');
+    $('pc-go').disabled = S.busy || !S.cfg;
+    var act = PC.canAct(mach()).ok && !S.busy;
+    $('pc-probe').disabled = !act;
+    $('pc-dry').disabled = S.busy || !S.report || S.report.dryRunCopy || mach().jobStatus === 'running' || mach().jobStatus === 'paused';
+    $('pc-test-thc').disabled = !mach().connected || S.busy;
+    $('pc-test-io').disabled = !mach().connected || S.busy;
+  }
+
+  // ---------- live and machine ----------
+
+  function renderLive() {
+    var t = S.thc;
+    var fresh = S.rawAt && Date.now() - S.rawAt < 5000;
+    var v = $('pc-t-volts');
+    if (t && fresh) {
+      v.textContent = fmt(t.volts, 1) + ' V';
+      v.className = 'pc-tile-value ' + (t.signals.arcOk ? 'hot' : '');
+      $('pc-t-volts-sub').textContent = t.signals.torchOn ? (t.signals.arcOk ? 'Arc ok' : 'Torch on, no arc ok yet') : 'Torch off';
+    } else {
+      v.textContent = '— V';
+      v.className = 'pc-tile-value off';
+      $('pc-t-volts-sub').textContent = S.live ? 'Waiting for the controller' : 'Live readings are off';
+    }
+    var st = PC.thcState(fresh ? t : null, S.fw);
+    $('pc-t-thc').textContent = st.text;
+    $('pc-t-thc').className = 'pc-tile-value ' + st.tone;
+    $('pc-t-thc-sub').textContent = S.fw.plugin ? S.fw.modeName + ' mode' : (S.fw.known ? 'No plasma plugin' : '');
+    var lamps = PC.lamps(fresh ? t : null, fresh ? mach().pins : (mach().connected ? mach().pins : null));
+    var box = $('pc-lamps');
+    box.innerHTML = '';
+    lamps.forEach(function (l) {
+      var d = document.createElement('div');
+      d.className = 'pc-lamp';
+      var tone = l.on === null ? '' : l.on ? ((l.key === 'estop' || l.key === 'breakaway') ? 'bad' : 'hot') : 'good';
+      if (l.on === false && (l.key === 'arcOk' || l.key === 'torchOn' || l.key === 'up' || l.key === 'down' || l.key === 'float' || l.key === 'antiDive')) tone = '';
+      d.innerHTML = '<span class="pc-dot ' + tone + '"></span><span>' + esc(l.label) + ' <small>' + (l.on === null ? 'unknown' : l.on ? 'on' : 'off') + '</small></span>';
+      box.appendChild(d);
+    });
+    $('pc-raw').textContent = S.raw || 'none yet';
+    var anyBad = lamps.some(function (l) { return (l.key === 'estop' || l.key === 'breakaway') && l.on; });
+    $('pc-dot-diagnostics').className = 'pc-dot ' + (anyBad ? 'bad' : (t && fresh && t.signals.arcOk ? 'hot' : (fresh ? 'good' : '')));
+  }
+
+  function renderMachine() {
+    var m = mach();
+    $('pc-d-ctrl').textContent = m.connected ? m.status : 'Offline';
+    $('pc-d-ctrl').className = 'pc-tile-value ' + (m.connected ? (m.status === 'Alarm' ? 'bad' : 'good') : 'off');
+    $('pc-d-ctrl-sub').textContent = S.info && S.info.version ? 'grblHAL ' + S.info.version : (m.connected ? (m.homed ? 'Homed' : 'Not homed') : 'Connect it in ncSender');
+    $('pc-d-ctrl-dot').className = 'pc-dot ' + (m.connected ? (m.status === 'Alarm' ? 'bad' : 'good') : '');
+    var c = S.cfg || {};
+    var mat = material();
+    $('pc-d-cutter').textContent = c.cutterName || 'Plasma cutter';
+    $('pc-d-cutter-sub').textContent = mat && mat.amps ? 'Set it to ' + fmt(mat.amps, 0) + ' A for ' + materialLabel(mat) : 'Not connected to ncSender: set by hand';
+    $('pc-d-cutter-dot').className = 'pc-dot';
+    $('pc-d-thc').textContent = c.thcName || (S.fw.plugin ? S.fw.modeName + ' mode' : 'Torch height control');
+    $('pc-d-thc-sub').textContent = S.fw.plugin ? ('grblHAL ' + S.fw.modeName + ' mode' + (S.fw.ports.up !== null && S.fw.ports.up >= 0 ? ', up on input ' + S.fw.ports.up : '') + (S.fw.ports.down !== null && S.fw.ports.down >= 0 ? ', down on input ' + S.fw.ports.down : '')) : (S.fw.known ? 'The controller has no plasma plugin' : 'Read the controller on the Controller page');
+    $('pc-d-thc-dot').className = 'pc-dot ' + (S.fw.plugin ? (S.fw.problems.length ? 'warn' : 'good') : (S.fw.known ? 'bad' : ''));
+    var probeOn = m.pins.indexOf('P') >= 0;
+    $('pc-d-probe').textContent = m.connected ? (probeOn ? 'Triggered' : 'Clear') : '—';
+    $('pc-d-probe-sub').textContent = 'Probe input' + (c.probe ? ', head travel ' + fmt(c.probe.switchOffset) + ' mm' : '');
+    $('pc-d-probe-dot').className = 'pc-dot ' + (m.connected ? (probeOn ? 'warn' : 'good') : '');
+    $('pc-dot-devices').className = 'pc-dot ' + (m.connected ? 'good' : '');
+    if (S.page === 'cut') $('pc-page-sub').textContent = machineLine();
+    renderReady();
+    renderLive();
+  }
+
+  // ---------- controller page ----------
+
+  function readFirmware(refresh) {
+    return getJson('/api/firmware' + (refresh ? '?refresh=1' : '')).then(function (fw) {
+      S.fwRaw = fw;
+      S.fw = PC.parseFirmware(fw);
+      S.edits = {};
+      renderController();
+      renderMachine();
+    }, function () { renderController(); });
+  }
+
+  function renderController() {
+    var fw = S.fw, info = S.info;
+    $('pc-c-fw').textContent = info && info.firmware ? info.firmware : (fw.known ? 'grblHAL' : '—');
+    $('pc-c-fw-sub').textContent = info && info.version ? 'Version ' + info.version : (fw.known ? 'Settings read' : 'Not read yet');
+    $('pc-c-plugin').textContent = fw.known ? (fw.plugin ? 'Found' : 'Missing') : '—';
+    $('pc-c-plugin').className = 'pc-tile-value ' + (fw.known ? (fw.plugin ? 'good' : 'bad') : 'off');
+    $('pc-c-plugin-sub').textContent = info && info.plasma ? info.plasma : (fw.plugin ? '$350 to $369 present' : '');
+    $('pc-c-mode').textContent = fw.plugin ? fw.modeName : '—';
+    $('pc-c-mode').className = 'pc-tile-value ' + (fw.plugin ? (fw.mode === 0 ? 'warn' : 'good') : 'off');
+    var p = fw.ports.arcOk;
+    $('pc-c-arcok').textContent = p === null || p === undefined ? '—' : (p < 0 ? 'None' : 'Input ' + p);
+    $('pc-c-arcok').className = 'pc-tile-value ' + (p === null || p === undefined ? 'off' : (p < 0 ? 'bad' : 'good'));
+    var issues = fw.problems.map(function (t) { return '<li><span class="pc-dot bad"></span><span>' + esc(t) + '</span></li>'; })
+      .concat(fw.warnings.map(function (t) { return '<li><span class="pc-dot warn"></span><span>' + esc(t) + '</span></li>'; }));
+    var box = $('pc-c-issues');
+    box.hidden = !issues.length && fw.known;
+    box.className = 'pc-msg ' + (fw.problems.length ? 'bad' : fw.warnings.length ? 'warn' : '');
+    box.innerHTML = fw.known ? '<ul class="pc-list">' + issues.join('') + '</ul>' : 'The controller settings have not been read. Connect the controller and press Read again.';
+    $('pc-dot-controller').className = 'pc-dot ' + (fw.known ? (fw.problems.length ? 'bad' : fw.warnings.length ? 'warn' : 'good') : '');
+    var holder = $('pc-c-settings');
+    holder.innerHTML = '';
+    PC.SETTINGS.forEach(function (def) {
+      if (fw.values[def.id] === undefined) return;
+      var row = document.createElement('div');
+      row.className = 'pc-set-row';
+      var current = S.edits[def.id] !== undefined ? S.edits[def.id] : fw.values[def.id];
+      var input;
+      if (def.kind === 'mode') {
+        input = '<select data-set="' + def.id + '">' + PC.PLASMA_MODES.map(function (n, i) { return '<option value="' + i + '"' + (String(i) === String(Number(current)) ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '</select>';
+      } else {
+        input = '<span class="pc-unit"><input type="number" step="any" data-set="' + def.id + '" value="' + esc(current) + '"><em>' + esc(def.kind === 'port' ? '-1 = none' : (def.unit || '')) + '</em></span>';
+      }
+      row.innerHTML = '<div class="pc-set-name"><b>' + esc(def.label) + ' <small>$' + def.id + (def.reboot ? ' · restart' : '') + '</small></b><small>' + esc(def.help) + '</small></div><div>' + input + '</div>';
+      holder.appendChild(row);
+    });
+    if (!holder.children.length) holder.innerHTML = '<p class="pc-note">' + (fw.known ? 'This controller has no plasma settings.' : 'Nothing read yet.') + '</p>';
+    var n = 0;
+    for (var k in S.edits) if (Object.prototype.hasOwnProperty.call(S.edits, k)) n++;
+    $('pc-c-write').disabled = !n || S.busy;
+    $('pc-c-write').textContent = n ? 'Write ' + n + ' change' + (n === 1 ? '' : 's') : 'Write changes';
+    $('pc-c-read').disabled = S.busy;
+  }
+
+  // ---------- consumables ----------
+
+  function loadUsage(u) { if (u) { S.usage = u; renderUsage(); renderReady(); } }
+
+  function renderUsage() {
+    var u = S.usage;
+    if (!u) return;
+    $('pc-u-pierces').textContent = String(u.total.pierces);
+    $('pc-u-jobs').textContent = u.total.jobs + ' job' + (u.total.jobs === 1 ? '' : 's');
+    $('pc-u-arc').textContent = PC.duration(u.total.arcSec);
+    var cards = $('pc-u-cards');
+    cards.innerHTML = '';
+    var due = false;
+    ['electrode', 'nozzle'].forEach(function (k) {
+      var c = u.consumables[k];
+      if (!c) return;
+      if (c.due) due = true;
+      var sp = PC.share(c.pierces, c.limitPierces), sa = PC.share(c.arcSec, c.limitArcMin * 60);
+      function bar(s) { var cls = s === null ? '' : s >= 1 ? 'bad' : s >= 0.8 ? 'warn' : ''; return '<div class="pc-bar"><i class="' + cls + '" style="width:' + Math.round((s || 0) * 100) + '%"></i></div>'; }
+      var div = document.createElement('div');
+      div.className = 'pc-card';
+      div.innerHTML = '<div class="pc-card-head"><h3>' + esc(c.name) + (c.due ? ' <span class="pc-dot bad" style="display:inline-block"></span>' : '') + '</h3><button type="button" class="pc-btn small" data-replaced="' + k + '">Replaced</button></div>' +
+        '<div class="pc-note">' + (c.replacedAt ? 'Replaced ' + esc(new Date(c.replacedAt).toLocaleDateString()) : 'Counting since the plugin was installed') + '</div>' +
+        '<div><div class="pc-row" style="justify-content:space-between"><span>Pierces</span><b>' + c.pierces + (c.limitPierces ? ' / ' + c.limitPierces : '') + '</b></div>' + bar(sp) + '</div>' +
+        '<div><div class="pc-row" style="justify-content:space-between"><span>Arc-on time</span><b>' + esc(PC.duration(c.arcSec)) + (c.limitArcMin ? ' / ' + c.limitArcMin + ' min' : '') + '</b></div>' + bar(sa) + '</div>' +
+        '<div class="pc-grid2"><label class="pc-field"><span>Pierce limit (0 = none)</span><input type="number" min="0" step="10" data-limit="' + k + '" data-kind="pierces" value="' + c.limitPierces + '"></label>' +
+        '<label class="pc-field"><span>Arc-on limit (0 = none)</span><span class="pc-unit"><input type="number" min="0" step="5" data-limit="' + k + '" data-kind="arcMin" value="' + c.limitArcMin + '"><em>min</em></span></label></div>';
+      cards.appendChild(div);
+    });
+    $('pc-dot-consumables').className = 'pc-dot ' + (due ? 'bad' : 'good');
+    var hist = $('pc-u-hist');
+    hist.innerHTML = '';
+    if (!u.history.length) hist.innerHTML = '<tr><td colspan="5" class="pc-note">No jobs counted yet.</td></tr>';
+    u.history.forEach(function (h) {
+      var tr = document.createElement('tr');
+      tr.innerHTML = '<td>' + esc(h.at ? new Date(h.at).toLocaleString() : '') + '</td><td>' + esc(h.file || '—') + '</td><td class="num">' + h.pierces + '</td><td class="num">' + esc(PC.duration(h.arcSec)) + '</td><td>' + (h.completed ? 'Yes' : 'Stopped') + '</td>';
+      hist.appendChild(tr);
+    });
+  }
+
+  // ---------- actions ----------
+
+  function busy(on) { S.busy = on; renderReady(); renderController(); }
+
+  function prepareCut() {
+    var checks = readiness();
+    var v = PC.verdict(checks);
+    if (v === 'fail') {
+      var fails = checks.filter(function (c) { return c.state === 'fail'; });
+      msg('pc-cut-msg', '<b>Not ready to cut.</b><ul class="pc-list" style="margin-top:6px">' + fails.map(function (c) { return '<li><span class="pc-dot bad"></span><span><b>' + esc(c.label) + '</b>: ' + esc(c.note || '') + '</span></li>'; }).join('') + '</ul>', 'bad');
+      return;
+    }
+    var m = material();
+    var warns = checks.filter(function (c) { return c.state === 'warn'; });
+    var html = '<p>Send <b>' + esc(materialLabel(m)) + '</b> to the controller?</p><p class="pc-mono">Pierce ' + fmt(m.pierceHeight) + ' mm for ' + fmt(m.pierceDelay) + ' s · cut ' + fmt(m.cutHeight) + ' mm at ' + fmt(m.feed, 0) + ' mm/min · THC ' + (m.thc ? 'on' : 'off') + '</p>' +
+      (m.amps ? '<p>Set the cutter to <b>' + fmt(m.amps, 0) + ' A</b>.</p>' : '') +
+      (warns.length ? '<p><b>Please check:</b></p><ul class="pc-list">' + warns.map(function (c) { return '<li><span class="pc-dot warn"></span><span>' + esc(c.label) + ': ' + esc(c.note || '') + '</span></li>'; }).join('') + '</ul>' : '') +
+      '<p>Nothing moves and the torch does not fire. You start the cut with ncSender\'s Start button.</p>';
+    confirmBox('Prepare plasma cut', html, 'Send material').then(function (yes) {
+      if (!yes) return;
+      var act = PC.canAct(mach());
+      if (!act.ok) { msg('pc-cut-msg', esc(act.reason) + ' Nothing was sent.', 'bad'); return; }
+      busy(true);
+      ask('materialLine', { materialId: m.id }).then(function (j) {
+        if (!j.ok) throw new Error(j.error);
+        var failed = null;
+        watchLines(function (l) { if (/^error:/i.test(l) && !failed) failed = l; }, 2500);
+        return send(j.line, false).then(function () {
+          return new Promise(function (res) { setTimeout(res, 1500); });
+        }).then(function () {
+          busy(false);
+          if (failed) msg('pc-cut-msg', 'The controller refused the material (' + esc(failed) + '). Check that its grblHAL build has the plasma plugin.', 'bad');
+          else msg('pc-cut-msg', '<b>Ready.</b> ' + esc(j.name) + ' is set on the controller. ' + (m.amps ? 'Set the cutter to ' + fmt(m.amps, 0) + ' A, then ' : '') + 'press Start in ncSender to cut.', 'good');
+        });
+      }).catch(function (e) { busy(false); msg('pc-cut-msg', 'Nothing was sent: ' + esc(e.message || e), 'bad'); });
+    });
+  }
+
+  function dryRun() {
+    var m = mach();
+    if (m.jobStatus === 'running' || m.jobStatus === 'paused') { msg('pc-cut-msg', 'A job is running or paused. The program was not changed.', 'bad'); return; }
+    var html = '<p>Load a copy of <b>' + esc(m.fileName || 'the program') + '</b> with the torch commands taken out (M3 and M4 removed, aux outputs switched off instead of on).</p><p>Start it with ncSender\'s Start button to watch the path. Load the original program again before you cut.</p>';
+    confirmBox('Dry run', html, 'Load dry-run copy').then(function (yes) {
+      if (!yes) return;
+      busy(true);
+      ask('dryRun').then(function (j) {
+        if (!j.ok) throw new Error(j.error);
+        var name = 'Dry run - ' + (m.fileName || 'program.nc').replace(/^.*[\\\/]/, '');
+        return fetch(API_BASE + '/api/gcode-files/load-temp', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content: j.content, filename: name }) })
+          .then(function (r) {
+            busy(false);
+            if (!r.ok) throw new Error('ncSender answered ' + r.status);
+            msg('pc-cut-msg', '<b>Dry-run copy loaded.</b> The torch will not fire. Start it in ncSender; load the original program again to cut.', 'good');
+          });
+      }).catch(function (e) { busy(false); msg('pc-cut-msg', 'The dry-run copy was not loaded: ' + esc(e.message || e), 'bad'); });
+    });
+  }
+
+  function probe() {
+    var m = mach();
+    var act = PC.canAct(m);
+    if (!act.ok) { msg('pc-cut-msg', esc(act.reason) + ' The torch was not moved.', 'bad'); return; }
+    if (S.fw.reportInches) { msg('pc-cut-msg', 'Positions are reported in inches ($13 = 1). Set $13 = 0 to probe.', 'bad'); return; }
+    var lines = PC.probeLines(S.cfg.probe, m.wpos);
+    if (!lines) { msg('pc-cut-msg', 'The machine position is not known yet. Try again in a moment.', 'bad'); return; }
+    var p = S.cfg.probe;
+    var html = '<p>The torch goes down at ' + fmt(p.feed, 0) + ' mm/min, at most ' + fmt(p.distance) + ' mm, until the probe input trips. Z0 is set at the plate surface' + (p.switchOffset ? ' (floating head travel ' + fmt(p.switchOffset) + ' mm)' : '') + ', then the torch lifts to Z' + fmt(p.retract) + '.</p>' +
+      '<p>Check that the torch is over the plate and nothing is under it.</p><p class="pc-mono">' + lines.map(esc).join('<br>') + '</p>';
+    confirmBox('Probe surface', html, 'Probe now').then(function (yes) {
+      if (!yes) return;
+      var again = PC.canAct(mach());
+      if (!again.ok) { msg('pc-cut-msg', esc(again.reason) + ' The torch was not moved.', 'bad'); return; }
+      var result = null;
+      watchLines(function (l) {
+        if (result) return;
+        var pr = /^\[PRB:[^\]]*:([01])\]/.exec(l);
+        if (pr) result = pr[1] === '1' ? 'ok' : 'miss';
+        else if (/^ALARM/i.test(l)) result = 'alarm:' + l;
+        else if (/^error:/i.test(l)) result = 'error:' + l;
+      }, 120000);
+      busy(true);
+      msg('pc-cut-msg', 'Probing…', '');
+      sendLines(lines).then(function () {
+        var started = Date.now();
+        (function wait() {
+          if (result || Date.now() - started > 90000) {
+            busy(false);
+            if (result === 'ok') msg('pc-cut-msg', '<b>Surface found.</b> Z0 is now the plate surface and the torch is at Z' + fmt(p.retract) + '.', 'good');
+            else if (!result) msg('pc-cut-msg', 'No probe result came back. Check the machine before you go on.', 'warn');
+            else if (result === 'miss') msg('pc-cut-msg', 'The probe did not touch anything. Z0 was not changed.', 'bad');
+            else msg('pc-cut-msg', 'The controller stopped: ' + esc(result.replace(/^(alarm|error):/, '')) + '. Z0 was not changed. Clear the alarm in ncSender before you go on.', 'bad');
+            return;
+          }
+          setTimeout(wait, 200);
+        })();
+      }).catch(function (e) { busy(false); msg('pc-cut-msg', 'Probing did not start: ' + esc(e.message || e), 'bad'); });
+    });
+  }
+
+  function testThc(target) {
+    var before = S.rawAt;
+    send('0x87', true).catch(function () {});
+    setTimeout(function () {
+      var got = S.rawAt > before;
+      var t = got ? PC.parseThc(S.raw) : null;
+      var text, tone;
+      if (!got) { text = 'The controller did not send a status report. Is it connected?'; tone = 'bad'; }
+      else if (!t) { text = 'The status report has no THC field. The plasma plugin is missing or the plasma mode is Off.'; tone = 'bad'; }
+      else {
+        var on = [];
+        var names = { arcOk: 'arc ok', torchOn: 'torch on', enabled: 'THC enabled', ohmic: 'ohmic probe', floatSwitch: 'floating head', breakaway: 'breakaway', active: 'THC active', up: 'up', down: 'down', velocityLock: 'anti-dive hold', voidLock: 'void hold' };
+        for (var k in t.signals) if (t.signals[k]) on.push(names[k] || k);
+        text = '<b>THC answers.</b> Arc voltage ' + fmt(t.volts, 1) + ' V. Signals on: ' + (on.length ? esc(on.join(', ')) : 'none') + '.';
+        tone = 'good';
+      }
+      msg(target, text, tone);
+      renderLive();
+    }, 1500);
+  }
+
+  function testIo(target) {
+    var lines = [];
+    watchLines(function (l) { if (l.charAt(0) === '[') lines.push(l); }, 2500);
+    send('$I', true).catch(function () {});
+    send('0x87', true).catch(function () {});
+    setTimeout(function () {
+      var info = PC.parseInfo(lines);
+      if (lines.length) S.info = info;
+      var t = PC.parseThc(S.raw);
+      var parts = [];
+      if (!lines.length) parts.push('<span class="pc-dot bad" style="display:inline-block"></span> The controller did not answer $I. Is it connected?');
+      else {
+        parts.push('<b>' + esc(info.firmware || 'Controller') + (info.version ? ' ' + esc(info.version) : '') + '</b>');
+        parts.push(info.plasma ? 'Plasma plugin: ' + esc(info.plasma) : 'No plasma plugin reported.');
+        if (info.auxIn !== null) parts.push('Aux inputs: ' + info.auxIn + ', aux outputs: ' + info.auxOut + '.');
+      }
+      var pins = mach().pins;
+      parts.push('Pins now: ' + (pins ? esc(pins) : 'none triggered') + '.');
+      if (t) parts.push('THC: ' + fmt(t.volts, 1) + ' V.');
+      msg(target, parts.join('<br>'), lines.length && info.plasma ? 'good' : (lines.length ? 'warn' : 'bad'));
+      renderController();
+      renderMachine();
+    }, 1800);
+  }
+
+  function writeSettings() {
+    var w = PC.settingWrites(S.edits, S.fw.values, S.info ? S.info.auxIn : null);
+    if (w.errors.length) { msg('pc-c-msg', w.errors.map(esc).join('<br>'), 'bad'); return; }
+    if (!w.lines.length) { S.edits = {}; renderController(); return; }
+    var act = PC.canAct(mach());
+    if (!act.ok) { msg('pc-c-msg', esc(act.reason) + ' Nothing was written.', 'bad'); return; }
+    var html = '<p>Write these settings to the controller?</p><p class="pc-mono">' + w.lines.map(esc).join('<br>') + '</p>' + (w.reboot ? '<p>Some of them work only after the controller is restarted.</p>' : '');
+    confirmBox('Write controller settings', html, 'Write').then(function (yes) {
+      if (!yes) return;
+      var again = PC.canAct(mach());
+      if (!again.ok) { msg('pc-c-msg', esc(again.reason) + ' Nothing was written.', 'bad'); return; }
+      var errors = [];
+      watchLines(function (l) { if (/^error:/i.test(l)) errors.push(l); }, 8000);
+      busy(true);
+      sendLines(w.lines).then(function () {
+        return new Promise(function (res) { setTimeout(res, 800); });
+      }).then(function () {
+        busy(false);
+        return readFirmware(true);
+      }).then(function () {
+        if (errors.length) msg('pc-c-msg', 'The controller refused some settings: ' + esc(errors.join(', ')) + '.', 'bad');
+        else msg('pc-c-msg', 'Written.' + (w.reboot ? ' Restart the controller for the mode and input changes to work.' : ''), 'good');
+      }).catch(function (e) { busy(false); msg('pc-c-msg', 'Not all settings were written: ' + esc(e.message || e), 'bad'); });
+    });
+  }
+
+  // ---------- events ----------
+
+  function on(el, ev, fn) { el.addEventListener(ev, fn); listeners.push([el, ev, fn]); }
+
+  on($('pc-nav'), 'click', function (e) {
+    var b = e.target.closest ? e.target.closest('.pc-nav-btn') : null;
+    if (b) showPage(b.getAttribute('data-page'));
+  });
+  on($('pc-close'), 'click', function () { cleanup(); window.postMessage({ type: 'close-plugin-dialog' }, '*'); });
+  on($('pc-modal-yes'), 'click', function () { if (modalDone) modalDone(true); });
+  on($('pc-modal-no'), 'click', function () { if (modalDone) modalDone(false); });
+  on($('pc-group'), 'change', function () {
+    var g = PC.groups(S.cfg.materials).filter(function (x) { return x.name === $('pc-group').value; })[0];
+    if (g && g.items.length) selectMaterial(g.items[0].id);
+  });
+  on($('pc-chips'), 'click', function (e) {
+    var b = e.target.closest ? e.target.closest('.pc-chip') : null;
+    if (b) selectMaterial(b.getAttribute('data-id'));
+  });
+  FIELDS.forEach(function (f) {
+    on($(f.id), 'input', function () {
+      var m = material();
+      if (!m) return;
+      var el = $(f.id);
+      var v = el.value === '' ? NaN : Number(el.value);
+      var good = isFinite(v) && v >= f.min && v <= f.max;
+      el.classList.toggle('pc-invalid', !good);
+      if (!good) { $('pc-saved').textContent = 'Not saved: ' + f.min + ' to ' + f.max; return; }
+      m[f.key] = v;
+      if (f.key === 'amps') $('pc-t-amps').textContent = v ? fmt(v, 0) + ' A' : '— A';
+      saveCfg();
+      renderMaterialRows();
+      if (f.key === 'feed') { clearTimeout(S.recheckTimer); S.recheckTimer = setTimeout(runCheck, 900); }
+    });
+    on($(f.id), 'blur', function () { renderMaterial(); });
+  });
+  on($('pc-thc'), 'change', function () { var m = material(); if (m) { m.thc = $('pc-thc').checked; saveCfg(); renderMaterialRows(); } });
+  on($('pc-recheck'), 'click', function () { runCheck(); readFirmware(false); });
+  on($('pc-go'), 'click', prepareCut);
+  on($('pc-dry'), 'click', dryRun);
+  on($('pc-probe'), 'click', probe);
+  on($('pc-test-thc'), 'click', function () { testThc('pc-cut-msg'); });
+  on($('pc-test-io'), 'click', function () { testIo('pc-cut-msg'); });
+  on($('pc-thc-read'), 'click', function () { testThc('pc-io-msg'); });
+  on($('pc-io-read'), 'click', function () { testIo('pc-io-msg'); });
+  on($('pc-mat-rows'), 'click', function (e) {
+    var del = e.target.closest ? e.target.closest('[data-del]') : null;
+    if (del) {
+      e.stopPropagation();
+      var id = del.getAttribute('data-del');
+      if (S.cfg.materials.length <= 1) { msg('pc-mat-msg', 'Keep at least one material.', 'bad'); return; }
+      var mm = S.cfg.materials.filter(function (x) { return x.id === id; })[0];
+      confirmBox('Delete material', '<p>Delete <b>' + esc(materialLabel(mm)) + '</b>?</p>', 'Delete', true).then(function (yes) {
+        if (!yes) return;
+        S.cfg.materials = S.cfg.materials.filter(function (x) { return x.id !== id; });
+        if (S.cfg.selectedMaterialId === id) S.cfg.selectedMaterialId = S.cfg.materials[0].id;
+        saveCfg();
+        renderMaterial();
+        msg('pc-mat-msg', 'Deleted.', 'good');
+      });
+      return;
+    }
+    var tr = e.target.closest ? e.target.closest('tr[data-id]') : null;
+    if (tr) { selectMaterial(tr.getAttribute('data-id')); msg('pc-mat-msg', materialLabel(material()) + ' is now in use on the Cut page.', 'good'); }
+  });
+  on($('pc-add'), 'click', function () {
+    var g = $('pc-new-group').value.replace(/[^A-Za-z0-9 ._\/-]/g, '').replace(/^\s+|\s+$/g, '');
+    var t = Number($('pc-new-thick').value);
+    if (!g) { msg('pc-mat-msg', 'Give the material a name (letters, numbers, spaces).', 'bad'); return; }
+    if (!isFinite(t) || t <= 0 || t > 200) { msg('pc-mat-msg', 'Enter a thickness from 0.1 to 200 mm.', 'bad'); return; }
+    var exists = S.cfg.materials.some(function (x) { return x.group.toLowerCase() === g.toLowerCase() && Number(x.thickness) === t; });
+    if (exists) { msg('pc-mat-msg', 'That material and thickness are already in the library.', 'bad'); return; }
+    var base = material() || S.defaults[0];
+    var m = {};
+    for (var k in base) m[k] = base[k];
+    m.id = newId(g, t);
+    m.group = g;
+    m.thickness = t;
+    S.cfg.materials.push(m);
+    S.cfg.selectedMaterialId = m.id;
+    saveCfg();
+    renderMaterial();
+    runCheck();
+    $('pc-new-group').value = '';
+    $('pc-new-thick').value = '';
+    msg('pc-mat-msg', 'Added ' + esc(materialLabel(m)) + '. Set its numbers on the Cut page.', 'good');
+  });
+  on($('pc-restore'), 'click', function () {
+    var added = 0;
+    S.defaults.forEach(function (d) {
+      var has = S.cfg.materials.some(function (x) { return x.id === d.id || (x.group === d.group && Number(x.thickness) === d.thickness); });
+      if (!has) { var c = {}; for (var k in d) c[k] = d[k]; S.cfg.materials.push(c); added++; }
+    });
+    if (added) { saveCfg(); renderMaterial(); }
+    msg('pc-mat-msg', added ? 'Added ' + added + ' starting material' + (added === 1 ? '' : 's') + '.' : 'All starting materials are already in the library.', 'good');
+  });
+  on($('pc-c-settings'), 'input', function (e) {
+    var id = e.target.getAttribute('data-set');
+    if (!id) return;
+    var v = e.target.value;
+    if (String(Number(v)) === String(Number(S.fw.values[id])) && v !== '') delete S.edits[id]; else S.edits[id] = v;
+    var r = PC.checkSetting(id, v, S.info ? S.info.auxIn : null);
+    e.target.classList.toggle('pc-invalid', !r.ok);
+    var n = 0;
+    for (var k in S.edits) n++;
+    $('pc-c-write').disabled = !n || S.busy;
+    $('pc-c-write').textContent = n ? 'Write ' + n + ' change' + (n === 1 ? '' : 's') : 'Write changes';
+  });
+  on($('pc-c-settings'), 'change', function (e) { if (e.target.tagName === 'SELECT') { var ev = document.createEvent('Event'); ev.initEvent('input', true, true); e.target.dispatchEvent(ev); } });
+  on($('pc-c-write'), 'click', writeSettings);
+  on($('pc-c-read'), 'click', function () {
+    var act = PC.canAct(mach());
+    if (!act.ok) { msg('pc-c-msg', esc(act.reason) + ' The settings shown are the last ones read.', 'warn'); readFirmware(false); return; }
+    msg('pc-c-msg', 'Reading…', '');
+    readFirmware(true).then(function () { msg('pc-c-msg', 'Read from the controller.', 'good'); testIo('pc-io-msg'); });
+  });
+  on($('pc-live'), 'change', function () { setLive($('pc-live').checked); });
+  ['pc-n-machine', 'pc-n-cutter', 'pc-n-thc'].forEach(function (id) {
+    on($(id), 'input', function () {
+      if (!S.cfg) return;
+      S.cfg.machineName = $('pc-n-machine').value.substring(0, 80);
+      S.cfg.cutterName = $('pc-n-cutter').value.substring(0, 60);
+      S.cfg.thcName = $('pc-n-thc').value.substring(0, 60);
+      saveCfg();
+      renderMachine();
+    });
+  });
+  var PROBE_FIELDS = [['pc-p-feed', 'feed', 10, 3000], ['pc-p-dist', 'distance', 1, 300], ['pc-p-off', 'switchOffset', 0, 20], ['pc-p-lift', 'retract', 1, 100]];
+  PROBE_FIELDS.forEach(function (f) {
+    on($(f[0]), 'input', function () {
+      var v = Number($(f[0]).value);
+      var good = $(f[0]).value !== '' && isFinite(v) && v >= f[2] && v <= f[3];
+      $(f[0]).classList.toggle('pc-invalid', !good);
+      if (!good || !S.cfg) return;
+      S.cfg.probe[f[1]] = v;
+      saveCfg();
+      renderMachine();
+    });
+  });
+  on($('pc-o-check'), 'change', function () { S.cfg.checkOnLoad = $('pc-o-check').checked; saveCfg(); });
+  on($('pc-o-notice'), 'change', function () { S.cfg.noticeOnLoad = $('pc-o-notice').checked; saveCfg(); });
+  on($('pc-u-cards'), 'click', function (e) {
+    var b = e.target.closest ? e.target.closest('[data-replaced]') : null;
+    if (!b) return;
+    var k = b.getAttribute('data-replaced');
+    confirmBox('Replaced', '<p>Start counting the ' + esc(k) + ' from zero?</p>', 'Yes, replaced').then(function (yes) {
+      if (!yes) return;
+      ask('replaced', { key: k }).then(function (j) { if (j.ok) loadUsage(j.usage); }, function () {});
+    });
+  });
+  on($('pc-u-cards'), 'change', function (e) {
+    var k = e.target.getAttribute('data-limit');
+    if (!k) return;
+    var c = S.usage.consumables[k];
+    var body = { key: k, pierces: c.limitPierces, arcMin: c.limitArcMin };
+    var v = Number(e.target.value);
+    if (!isFinite(v) || v < 0 || v > 100000) { e.target.classList.add('pc-invalid'); return; }
+    body[e.target.getAttribute('data-kind')] = v;
+    ask('limits', body).then(function (j) { if (j.ok) loadUsage(j.usage); }, function () {});
+  });
+  on(window, 'message', onMessage);
+  on(document, 'keydown', function (e) { if (e.key === 'Escape' && modalDone) { e.stopPropagation(); modalDone(false); } });
+
+  // ---------- live readings ----------
+
+  var liveTimer = null;
+  function setLive(v) {
+    S.live = v;
+    clearInterval(liveTimer);
+    liveTimer = null;
+    if (v) {
+      send('0x87', true).catch(function () {});
+      liveTimer = setInterval(function () { if (mach().connected) send('0x87', true).catch(function () {}); }, 1000);
+    }
+    renderLive();
+  }
+
+  // ---------- update from the window ----------
+
+  (function () {
+    var u = { info: null, state: 'idle', error: '', notes: false, asking: false };
+    var updBase = API_BASE + '/api/plugins/' + encodeURIComponent(PLUGIN_ID);
+    function notesHtml(md) {
+      return String(md || '').split(/\r?\n/).map(function (line) {
+        var h = /^#{3,}\s*(.+)$/.exec(line), li = /^\s*[-*]\s+(.+)$/.exec(line);
+        if (h) return '<h5>' + esc(h[1]) + '</h5>';
+        if (li) return '<li>' + esc(li[1]).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>') + '</li>';
+        return '';
+      }).join('');
+    }
+    function render() {
+      var box = $('pc-upd'), i = u.info;
+      box.hidden = !(i && i.hasUpdate) && u.state !== 'done';
+      if (box.hidden) return;
+      var text = $('pc-upd-text'), go = $('pc-upd-go');
+      text.className = 'pc-upd-text' + (u.state === 'error' ? ' bad' : u.state === 'done' ? ' good' : '');
+      if (u.state === 'done') text.innerHTML = 'Updated to <b>' + esc(i.latestVersion) + '</b>. Close this window and open it again to use the new version.';
+      else if (u.state === 'busy') text.innerHTML = 'Updating to <b>' + esc(i.latestVersion) + '</b>…';
+      else if (u.state === 'error') text.textContent = u.error;
+      else text.innerHTML = 'Version <b>' + esc(i.latestVersion) + '</b> of Plasma Control is ready. You have ' + esc(i.currentVersion) + '. Your settings are kept.';
+      go.textContent = u.state === 'done' ? 'Close' : u.state === 'busy' ? 'Updating…' : u.state === 'error' ? 'Try again' : 'Update now';
+      go.disabled = u.state === 'busy';
+      $('pc-upd-notes').hidden = !i.releaseNotes || u.state === 'done';
+      $('pc-upd-notes').textContent = u.notes ? 'Hide' : "What's new";
+      var list = $('pc-upd-list');
+      list.hidden = !u.notes || u.state === 'done';
+      if (u.notes) list.innerHTML = notesHtml(i.releaseNotes);
+    }
+    function check() {
+      if (u.state === 'busy' || u.state === 'done') return;
+      fetch(updBase + '/check-update', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (j) { if (j && typeof j.hasUpdate === 'boolean') { u.info = j; render(); } }, function () {});
+    }
+    function fail(m) { u.state = 'error'; u.error = m; render(); }
+    on($('pc-upd-notes'), 'click', function () { u.notes = !u.notes; render(); });
+    on($('pc-upd-go'), 'click', function () {
+      if (u.state === 'done') { $('pc-close').click(); return; }
+      if (u.state === 'busy' || u.asking || !u.info || !u.info.hasUpdate) return;
+      u.asking = true;
+      getJson('/api/server-state').then(function (s) { return s; }, function () { return null; }).then(function (s) {
+        u.asking = false;
+        if (!s) { fail("Couldn't ask ncSender whether a job is running, so nothing was updated. Try again."); return; }
+        var j = s.jobLoaded;
+        if (j && (j.status === 'running' || j.status === 'paused')) { fail('A job is running or paused. Update the plugin when the job has finished.'); return; }
+        u.state = 'busy'; u.error = ''; render();
+        fetch(updBase + '/update', { method: 'POST' }).then(function (r) {
+          return r.json().catch(function () { return {}; }).then(function (j2) {
+            if (r.ok && !(j2 && j2.success === false)) { u.state = 'done'; u.notes = false; render(); }
+            else fail('The update did not work: ' + ((j2 && (j2.error && j2.error.message || j2.error || j2.message)) || ('ncSender answered ' + r.status)) + '. Try again, or update under Settings > Plugins.');
+          });
+        }, function () { fail("ncSender couldn't be reached. Try again, or update under Settings > Plugins."); });
+      });
+    });
+    timers.push(setTimeout(check, 1200));
+    timers.push(setInterval(check, 30 * 60 * 1000));
+  })();
+
+  // ---------- start and stop ----------
+
+  function cleanup() {
+    if (S.closed) return;
+    S.closed = true;
+    setLive(false);
+    timers.forEach(function (t) { clearTimeout(t); clearInterval(t); });
+    listeners.forEach(function (l) { l[0].removeEventListener(l[1], l[2]); });
+    listeners = [];
+  }
+
+  function fillForms() {
+    var c = S.cfg;
+    $('pc-n-machine').value = c.machineName;
+    $('pc-n-cutter').value = c.cutterName;
+    $('pc-n-thc').value = c.thcName;
+    $('pc-p-feed').value = c.probe.feed;
+    $('pc-p-dist').value = c.probe.distance;
+    $('pc-p-off').value = c.probe.switchOffset;
+    $('pc-p-lift').value = c.probe.retract;
+    $('pc-o-check').checked = c.checkOnLoad;
+    $('pc-o-notice').checked = c.noticeOnLoad;
+  }
+
+  function start() {
+    showPage('cut');
+    renderLive();
+    renderController();
+    getJson('/api/server-state').then(function (s) { merge(S.server, s); afterState(); }, function () { renderMachine(); });
+    ask('hello').then(function (j) {
+      if (!j.ok) throw new Error(j.error);
+      S.cfg = j.config;
+      S.defaults = j.defaults || [];
+      $('pc-version').textContent = 'Plasma Control ' + j.version;
+      if (j.lastCheck && j.lastCheck.report) { S.report = j.lastCheck.report; }
+      fillForms();
+      renderMaterial();
+      loadUsage(j.usage);
+      renderCheck();
+      runCheck();
+      renderMachine();
+    }, function (e) {
+      var b = $('pc-offline');
+      b.hidden = false;
+      b.textContent = 'The Plasma Control plugin is not running in ncSender (' + (e && e.message ? e.message : 'no answer') + '). Turn it on under Settings > Plugins, then open this window again.';
+      $('pc-go').disabled = true;
+    });
+    readFirmware(false);
+    timers.push(setInterval(function () {
+      if (!document.body.contains(root)) { cleanup(); return; }
+      getJson('/api/server-state').then(function (s) { merge(S.server, s); afterState(); }, function () {});
+    }, 3000));
+    timers.push(setInterval(function () { if (!document.body.contains(root)) cleanup(); else renderLive(); }, 1000));
+  }
+
+  start();
+})();
+</script>

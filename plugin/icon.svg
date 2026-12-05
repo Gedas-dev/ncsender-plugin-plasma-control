@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+<defs><linearGradient id="arc" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e0f2ff"/><stop offset="0.45" stop-color="#7dd3fc"/><stop offset="1" stop-color="#a855f7"/></linearGradient></defs>
+<circle cx="128" cy="128" r="120" fill="#1e293b"/>
+<circle cx="128" cy="128" r="120" fill="none" stroke="#94a3b8" stroke-width="10"/>
+<rect x="104" y="34" width="48" height="70" rx="8" fill="#cbd5e1"/>
+<rect x="104" y="58" width="48" height="8" fill="#94a3b8"/>
+<path d="M100 104 H156 L144 136 H112 Z" fill="#e2e8f0"/>
+<path d="M116 136 H140 L134 150 H122 Z" fill="#f59e0b"/>
+<path d="M128 150 L120 168 L132 172 L124 190" fill="none" stroke="url(#arc)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="44" y="190" width="168" height="16" rx="3" fill="#64748b"/>
+<path d="M118 190 h20 v16 h-20z" fill="#ff7a1a"/>
+<g stroke="#ff9f40" stroke-width="6" stroke-linecap="round"><line x1="146" y1="208" x2="172" y2="222"/><line x1="138" y1="212" x2="150" y2="232"/><line x1="112" y1="210" x2="92" y2="224"/></g>
+</svg>

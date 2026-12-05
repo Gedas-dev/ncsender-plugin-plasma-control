@@ -1,0 +1,15 @@
+{
+  "id": "com.gedasdev.plasmacontrol",
+  "name": "Plasma Control",
+  "author": "Gedas-dev",
+  "description": "Runs a CNC plasma table with grblHAL's plasma plugin and an external or built-in THC: material library, sending the material to the controller, surface probing, dry run, program checks, plasma settings, live THC diagnostics and a consumables counter.",
+  "category": "utility",
+  "version": "0.1.0",
+  "iconUrl": "https://raw.githubusercontent.com/Gedas-dev/ncsender-plugin-plasma-control/main/plugin/icon.png",
+  "repository": "https://github.com/Gedas-dev/ncsender-plugin-plasma-control",
+  "releaseUrl": "https://github.com/Gedas-dev/ncsender-plugin-plasma-control/releases",
+  "minAppVersion": "2.0.225",
+  "platforms": {
+    "pro-v2": "2.0.316"
+  }
+}
