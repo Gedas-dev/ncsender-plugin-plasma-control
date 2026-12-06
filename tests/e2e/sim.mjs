@@ -1,4 +1,4 @@
-// A simulated ncSender and grblHAL plasma machine for the Plasma Control window.
+// A simulated ncSender and grblHAL plasma and laser machine for the Plasma & Laser Control window.
 //
 // Serves plugin/config.html in a page shaped like an ncSender dialog and
 // answers the HTTP API the window uses. The real plugin/commands.js runs
@@ -29,9 +29,24 @@ html,body { margin:0; min-height:100%; background:#12151c; font-family:-apple-sy
 `;
 
 export const DEFAULT_FW = {
-  '13': '0', '32': '0', '350': '2', '351': '1.5', '352': '1', '356': '90', '357': '50', '358': '3', '359': '1', '360': '3',
+  '13': '0', '30': '1000', '31': '0', '32': '0', '350': '2', '351': '1.5', '352': '1', '356': '90', '357': '50', '358': '3', '359': '1', '360': '3',
   '366': '-1', '367': '0', '368': '1', '369': '2', '682': '50'
 };
+
+export const SAMPLE_LASER = [
+  'G21 G90',
+  '(Coaster, 3 mm plywood)',
+  'G0 X10 Y10',
+  'M8',
+  'M4 S1000',
+  'G1 X60 Y10 F300',
+  'G1 X60 Y60',
+  'G1 X10 Y60',
+  'G1 X10 Y10',
+  'M5',
+  'M9',
+  'M30'
+].join('\n');
 
 export const SAMPLE_PROGRAM = [
   'G21 G90',
@@ -69,9 +84,11 @@ export class Sim {
     this.wco = { x: 0, y: 0, z: -40 };
     this.plateMz = opts.plateMz === undefined ? -50 : opts.plateMz; // machine Z where the torch touches the plate
     this.pins = '';
+    this.acc = '';
     this.thc = { volts: 0, letters: 'E' };
     this.job = opts.program === null ? null : { filename: 'bracket.nc', status: null, loadedAt: '2026-12-05T09:00:00Z', currentLine: 0 };
     this.programText = opts.program === null ? null : (opts.program || SAMPLE_PROGRAM);
+    if (opts.filename && this.job) this.job.filename = opts.filename;
     this.sent = [];
     this.material = null;
     this.notices = [];
@@ -121,6 +138,7 @@ export class Sim {
     const f = (n) => n.toFixed(3);
     let s = '<' + this.status + '|MPos:' + f(this.mpos.x) + ',' + f(this.mpos.y) + ',' + f(this.mpos.z) + '|FS:0,0|WCO:' + f(this.wco.x) + ',' + f(this.wco.y) + ',' + f(this.wco.z);
     if (this.pins) s += '|Pn:' + this.pins;
+    if (this.acc) s += '|A:' + this.acc;
     if (!this.noPlugin && this.fw['350'] !== '0') s += '|THC:' + this.thc.volts.toFixed(1) + (this.thc.letters ? ',' + this.thc.letters : '');
     return s + '>';
   }
@@ -241,7 +259,7 @@ export class Sim {
       if (p === '/') {
         const html = fs.readFileSync(path.join(ROOT, 'plugin', 'config.html'), 'utf8').replace(/__SERVER_PORT__/g, String(this.port));
         return send(200, `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>${THEME}</style></head><body>
-<div class="app-bar"><b>ncSender</b> Simulated machine</div><div class="backdrop"><div class="dlg"><div class="dlg-head">Plasma Control <span>×</span></div><div id="dlg-body">${html}</div></div></div>
+<div class="app-bar"><b>ncSender</b> Simulated machine</div><div class="backdrop"><div class="dlg"><div class="dlg-head">Plasma &amp; Laser Control <span>×</span></div><div id="dlg-body">${html}</div></div></div>
 <script>
 (function(){ var es = new EventSource('/sim/stream'); es.onmessage = function(e){ var d = JSON.parse(e.data); window.postMessage(d, '*'); };
   window.__closed = false; window.addEventListener('message', function(e){ if (e.data && e.data.type === 'close-plugin-dialog') { window.__closed = true; var b = document.getElementById('dlg-body'); b.parentNode.removeChild(b); } });
@@ -277,7 +295,7 @@ export class Sim {
         if (req.method === 'PUT') { const b = json(); if (!b) return send(400, { error: 'Invalid settings' }); this.saveSettings(b); return send(200, { success: true }); }
         return send(200, this.settings);
       }
-      if (p === `/api/plugins/${PLUGIN_ID}/check-update`) return send(200, { hasUpdate: this.hasUpdate && !this.updated, currentVersion: '0.1.0', latestVersion: '0.2.0', releaseNotes: "## What's Changed\n\n### New Features\n- **Example**: a newer version." });
+      if (p === `/api/plugins/${PLUGIN_ID}/check-update`) return send(200, { hasUpdate: this.hasUpdate && !this.updated, currentVersion: '0.2.0', latestVersion: '0.3.0', releaseNotes: "## What's Changed\n\n### New Features\n- **Example**: a newer version." });
       if (p === `/api/plugins/${PLUGIN_ID}/update` && req.method === 'POST') { this.updated = true; return send(200, { success: true }); }
       if (p === '/api/gcode-files/load-temp' && req.method === 'POST') {
         const b = json();

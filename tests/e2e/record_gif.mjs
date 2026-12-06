@@ -1,4 +1,4 @@
-// Records docs/window.gif (and docs/discord.gif) from the real Plasma Control
+// Records docs/window.gif (and docs/discord.gif) from the real Plasma & Laser Control
 // window against the simulated ncSender in sim.mjs. Needs Playwright and ffmpeg.
 // Usage: node tests/e2e/record_gif.mjs
 import fs from 'node:fs';
@@ -7,7 +7,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { Sim } from './sim.mjs';
+import { Sim, SAMPLE_LASER } from './sim.mjs';
 
 const require = createRequire(import.meta.url);
 let playwright;
@@ -16,7 +16,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 const DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'pc-gif-'));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const sim = await new Sim({ settings: { machineName: 'Plasma table', thcName: 'External THC', cutterName: 'Air plasma 50 A' } }).start();
+const sim = await new Sim({ program: SAMPLE_LASER, filename: 'coaster.nc', fw: { 32: '1' }, settings: { machineName: 'CNC table', thcName: 'External THC', cutterName: 'Air plasma 50 A', laserName: '10 W diode' } }).start();
 const browser = await playwright.chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1280, height: 880 } });
 await page.goto('http://127.0.0.1:' + sim.port + '/');
@@ -40,23 +40,23 @@ async function pointAt(sel) {
 }
 async function click(sel, hold = 2) { await pointAt(sel); await frame(1); await page.click(sel); await sleep(350); await frame(hold); }
 
-await frame(4);
-await click('.pc-chip[data-id="ms-6"]', 3);
-await click('#pc-go', 4);
+await frame(3);
+await click('#pc-tool [data-tool="laser"]', 4);
+await click('.pc-chip[data-id="ply-3"]', 1);
+await click('#pc-go', 6);
+await click('#pc-focus', 3);
 await click('#pc-modal-yes', 1);
-await sleep(1900);
-await frame(6);
-sim.thc = { volts: 118.4, letters: 'ATERU' };
+await sleep(1500);
+await frame(3);
+sim.acc = 'CF';
 await click('.pc-nav-btn[data-page="diagnostics"]', 1);
 await click('#pc-live', 1);
-await sleep(1300);
-await frame(5);
-sim.thc = { volts: 121.2, letters: 'ATERD' };
-await sleep(1300);
+await sleep(1400);
 await frame(4);
 await page.uncheck('#pc-live');
-await click('.pc-nav-btn[data-page="controller"]', 5);
-await click('.pc-nav-btn[data-page="consumables"]', 4);
+await click('.pc-nav-btn[data-page="controller"]', 4);
+await click('.pc-nav-btn[data-page="materials"]', 4);
+await click('#pc-tool [data-tool="plasma"]', 4);
 await click('.pc-nav-btn[data-page="cut"]', 3);
 
 await browser.close();

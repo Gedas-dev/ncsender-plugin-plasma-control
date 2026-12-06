@@ -1,13 +1,13 @@
 {
   "id": "com.gedasdev.plasmacontrol",
-  "name": "Plasma Control",
-  "version": "0.1.0",
+  "name": "Plasma & Laser Control",
+  "version": "0.2.0",
   "minAppVersion": "2.0.225",
   "entry": "index.js",
   "commands": "commands.js",
   "configUi": "config.html",
   "author": "Gedas-dev",
-  "description": "Runs a CNC plasma table from ncSender with grblHAL's plasma plugin and an external or built-in torch height control: material library, sending the material to the controller, surface probing, dry run, program checks, plasma settings on the controller, live THC diagnostics and a consumables counter.",
+  "description": "Runs a CNC plasma table or laser from ncSender with grblHAL: material libraries for plasma and laser, sending the plasma material to grblHAL's plasma plugin, surface probing and laser focus, dry run, program checks for each tool, plasma and laser settings on the controller, live THC and laser diagnostics, and consumables and laser-hour counters.",
   "category": "utility",
   "repository": "https://github.com/Gedas-dev/ncsender-plugin-plasma-control",
   "priority": 100,
@@ -15,9 +15,17 @@
   "platforms": {
     "pro-v2": "2.0.316"
   },
-  "events": ["onGcodeProgramLoad", "onAfterJobEnd"],
+  "events": [
+    "onGcodeProgramLoad",
+    "onAfterJobEnd"
+  ],
   "permissions": [],
   "toolMenu": [
-    { "id": "open-config", "label": "Plasma Control", "icon": "icon.png", "clientOnly": true }
+    {
+      "id": "open-config",
+      "label": "Plasma & Laser Control",
+      "icon": "icon.png",
+      "clientOnly": true
+    }
   ]
 }

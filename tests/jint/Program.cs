@@ -25,7 +25,7 @@ string Program(string kind, int lines)
     return string.Join("\n", l);
 }
 
-void Case(string name, string text, long maxMs = 10000)
+void Case(string name, string text, long maxMs = 10000, string tool = "plasma")
 {
     var engine = new Engine(o => { o.LimitMemory(100_000_000); o.Strict(false); });
     string? stored = null;
@@ -44,15 +44,15 @@ void Case(string name, string text, long maxMs = 10000)
     try
     {
         var sw = Stopwatch.StartNew();
-        var same = engine.Evaluate("onGcodeProgramLoad(__t, { filename: 'big.nc' }, buildInitialConfig({})) === __t").AsBoolean();
+        var same = engine.Evaluate("onGcodeProgramLoad(__t, { filename: 'big.nc' }, buildInitialConfig({ tool: '" + tool + "' })) === __t").AsBoolean();
         var t1 = sw.ElapsedMilliseconds; sw.Restart();
         engine.Evaluate("onAfterJobEnd({})");
         var t2 = sw.ElapsedMilliseconds; sw.Restart();
-        var ok = engine.Evaluate("onRequest({ action: 'check' }).ok").AsBoolean();
+        var ok = engine.Evaluate("onRequest({ action: 'check', sMax: 1000 }).ok").AsBoolean();
         var t3 = sw.ElapsedMilliseconds;
         var pass = same && ok && t1 <= maxMs && t2 <= maxMs && t3 <= maxMs;
         if (!pass) failed++;
-        Console.WriteLine($"{(pass ? "ok  " : "FAIL")} {name}: {lines} lines, load {t1} ms, job end {t2} ms, window check {t3} ms");
+        Console.WriteLine($"{(pass ? "ok  " : "FAIL")} {name} ({tool}): {lines} lines, load {t1} ms, job end {t2} ms, window check {t3} ms");
     }
     catch (Exception e)
     {
@@ -67,6 +67,10 @@ Case("short lines at the line limit", Program("short", 40000));
 Case("just over the line limit (not read, and quickly)", Program("arcs", 40010), 300);
 Case("a million short lines (not read, and quickly)", Program("short", 1000000), 300);
 Case("a small program", Program("mix", 200));
+Case("ordinary program at the line limit", Program("mix", 40000), 10000, "laser");
+Case("long arc lines at the line limit", Program("arcs", 40000), 10000, "laser");
+Case("short lines at the line limit", Program("short", 40000), 10000, "laser");
+Case("a million short lines (not read, and quickly)", Program("short", 1000000), 300, "laser");
 Console.WriteLine(failed == 0 ? "\nall Jint checks passed" : $"\n{failed} Jint checks failed");
 return failed == 0 ? 0 : 1;
 

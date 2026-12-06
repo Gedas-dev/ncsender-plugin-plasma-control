@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { Sim } from './sim.mjs';
+import { Sim, SAMPLE_LASER } from './sim.mjs';
 
 const require = createRequire(import.meta.url);
 let playwright;
@@ -178,8 +178,8 @@ browser = await chromium.launch();
   const { page, sim } = o;
   await page.click('#pc-dry');
   await modal(page, true);
-  await until(() => sim.programText.startsWith('(Plasma Control dry run'));
-  check('dry run loads a copy without torch commands', sim.programText.startsWith('(Plasma Control dry run') && !/M0*3\b/.test(sim.programText.replace(/\(.*?\)/g, '')), sim.programText.slice(0, 120));
+  await until(() => sim.programText.startsWith('(Plasma & Laser Control dry run'));
+  check('dry run loads a copy without torch commands', sim.programText.startsWith('(Plasma & Laser Control dry run') && !/M0*3\b/.test(sim.programText.replace(/\(.*?\)/g, '')), sim.programText.slice(0, 120));
   check('the copy has the dry-run name', /^Dry run - bracket\.nc$/.test(sim.job.filename), sim.job.filename);
   await page.evaluate(() => fetch('/api/server-state').then((r) => r.json()).then((s) => window.postMessage({ type: 'server-state-update', state: s }, '*')));
   await until(async () => /dry-run copy/.test(await text(page, '#pc-check')));
@@ -299,7 +299,7 @@ browser = await chromium.launch();
   await page.click('#pc-mat-rows tr[data-id="ms-10"]');
   await until(() => sim.cfg.selectedMaterialId === 'ms-10');
   await nav(page, 'cut');
-  check('a row click chooses the material on the Cut page', (await page.$eval('.pc-chip.active', (e) => e.textContent)) === '10mm');
+  check('a row click chooses the material on the Cut page', (await page.$eval('#pc-chips .pc-chip.active', (e) => e.textContent)) === '10mm');
   await page.selectOption('#pc-group', 'Stainless steel');
   await until(() => sim.cfg.selectedMaterialId === 'stainless-steel-3');
   check('the profile list switches material', sim.cfg.selectedMaterialId === 'stainless-steel-3');
@@ -375,7 +375,7 @@ browser = await chromium.launch();
 
   const up = await open({ hasUpdate: true });
   await until(async () => !(await up.page.$eval('#pc-upd', (e) => e.hidden)), 4000);
-  check('a newer version shows the update banner', /0\.2\.0/.test(await text(up.page, '#pc-upd-text')));
+  check('a newer version shows the update banner', /0\.3\.0/.test(await text(up.page, '#pc-upd-text')));
   await up.page.click('#pc-upd-notes');
   check("What's new shows the notes", /Example/.test(await text(up.page, '#pc-upd-list')));
   await up.page.click('#pc-upd-go');
@@ -385,13 +385,167 @@ browser = await chromium.launch();
   await close(up);
 }
 
+// ---------- laser ----------
+{
+  // The switch, laser mode off, the Controller page writing $32.
+  const o = await open({ program: SAMPLE_LASER, filename: 'coaster.nc' });
+  const { page, sim } = o;
+  await page.click('#pc-tool [data-tool="laser"]');
+  await until(() => sim.lastWrite && sim.lastWrite.tool === 'laser');
+  check('the Laser switch is saved', sim.cfg.tool === 'laser');
+  check('the laser tiles and material card show, the plasma ones hide', await page.$eval('#pc-l-power', (e) => !!e.offsetParent) && !(await page.$eval('#pc-t-amps', (e) => !!e.offsetParent)) && await page.$eval('#pc-lp', (e) => !!e.offsetParent) && !(await page.$eval('#pc-ph', (e) => !!e.offsetParent)));
+  check('Test THC hides and Go to focus shows', !(await page.$eval('#pc-test-thc', (e) => !!e.offsetParent)) && await page.$eval('#pc-focus', (e) => !!e.offsetParent));
+  check('the laser material: 100 % = S1000 of $30, M4', /S1000 of S1000, M4/.test(await text(page, '#pc-l-power-sub')));
+  check('focus Z = focus height 2 + offset -1', (await text(page, '#pc-l-focus')) === 'Z1');
+  await until(async () => /start/.test(await text(page, '#pc-l-prog')));
+  check('the program is checked for the laser', (await text(page, '#pc-l-prog')) === '1 start' && /Nothing to fix/.test(await text(page, '#pc-check')), await text(page, '#pc-check'));
+  check('laser mode off fails the check before cutting', /Laser settings: Laser mode is off/.test(await text(page, '#pc-ready')));
+  check('Prepare says laser', (await text(page, '#pc-go')) === 'Prepare laser cut');
+  const before = sim.sent.length;
+  await page.click('#pc-go');
+  await sleep(200);
+  check('Prepare refuses with laser mode off and sends nothing', /Not ready to cut[\s\S]*Laser mode is off/.test(await text(page, '#pc-cut-msg')) && sim.sent.length === before);
+  await shot(page, 'laser-cut');
+  await nav(page, 'controller');
+  await page.waitForSelector('[data-set="32"]');
+  check('the Controller page lists only $30, $31 and $32 for the laser', (await page.$$('[data-set]')).length === 3 && !(await page.$('[data-set="352"]')));
+  check('laser tiles: mode off, highest S1000', (await text(page, '#pc-c-lmode')) === 'Off' && (await text(page, '#pc-c-smax')) === 'S1000');
+  await page.selectOption('[data-set="32"]', '1');
+  await page.click('#pc-c-write');
+  await page.waitForSelector('#pc-modal:not([hidden])');
+  check('the confirmation shows $32=1', /\$32=1/.test(await text(page, '#pc-modal-text')));
+  await page.click('#pc-modal-yes');
+  await until(async () => /Written/.test(await text(page, '#pc-c-msg')), 5000);
+  check('laser mode written to the controller', sim.fw['32'] === '1');
+  await until(async () => (await text(page, '#pc-c-lmode')) === 'On');
+  await shot(page, 'laser-controller');
+  await nav(page, 'cut');
+  await until(async () => !/Laser mode is off/.test(await text(page, '#pc-ready')));
+  const n = sim.sent.length;
+  await page.click('#pc-go');
+  await sleep(200);
+  check('Prepare laser cut: ready, nothing sent, glasses reminder', /Ready for Plywood 3 mm[\s\S]*S1000[\s\S]*Z1[\s\S]*M8[\s\S]*safety glasses[\s\S]*Nothing was sent/.test(await text(page, '#pc-cut-msg')) && sim.sent.length === n, await text(page, '#pc-cut-msg'));
+
+  // Fields: power range, passes whole, saved to the laser material only.
+  await page.fill('#pc-lp', '150');
+  await sleep(800);
+  check('power over 100 % is refused', sim.cfg.laserMaterials[0].power === 100 && await page.$eval('#pc-lp', (e) => e.classList.contains('pc-invalid')));
+  await page.fill('#pc-ln', '1.5');
+  await sleep(800);
+  check('passes must be whole', sim.cfg.laserMaterials[0].passes === 2);
+  await page.fill('#pc-lp', '80');
+  await until(() => sim.cfg.laserMaterials[0].power === 80);
+  await until(async () => /burns at 100% power/.test(await text(page, '#pc-check')));
+  check('the check compares the program power with the material', /burns at 100% power, but the material Plywood 3 mm is set to 80%/.test(await text(page, '#pc-check')));
+  check('plasma materials are untouched', sim.cfg.materials[0].feed === 2500 && sim.cfg.materials.length === 5);
+  await page.uncheck('#pc-lair');
+  await until(() => sim.cfg.laserMaterials[0].airAssist === false);
+  await page.selectOption('#pc-lm', 'M3');
+  await until(() => sim.cfg.laserMaterials[0].mode === 'M3');
+  check('air assist and power mode are saved', sim.cfg.laserMaterials[0].airAssist === false && sim.cfg.laserMaterials[0].mode === 'M3');
+
+  // Go to focus and probing with a touch plate.
+  sim.plateMz = -50;
+  await page.click('#pc-probe');
+  await page.waitForSelector('#pc-modal:not([hidden])');
+  check('laser probe: touch plate, Z0 at plate thickness, lift to focus', /touch plate/.test(await text(page, '#pc-modal-text')) && /G10 L20 P0 Z0[\s\S]*G0 Z1/.test(await text(page, '#pc-modal-text')));
+  await page.click('#pc-modal-yes');
+  await until(async () => /Surface found/.test(await text(page, '#pc-cut-msg')), 6000);
+  check('after probing the laser head is at the focus, Z1', Math.abs(sim.wpos().z - 1) < 1e-6 && /Take the touch plate away/.test(await text(page, '#pc-cut-msg')));
+  await page.click('.pc-nav-btn[data-page="devices"]');
+  await page.fill('#pc-p-focus', '3');
+  await until(() => sim.cfg.laser.focusZ === 3);
+  await page.fill('#pc-p-plate', '1.5');
+  await until(() => sim.cfg.laser.plateThickness === 1.5);
+  await page.selectOption('#pc-p-air', 'M7');
+  await until(() => sim.cfg.laser.airAssist === 'M7');
+  check('laser devices: focus height, plate and air code saved', sim.cfg.laser.focusZ === 3 && sim.cfg.laser.plateThickness === 1.5 && sim.cfg.laser.airAssist === 'M7');
+  await page.fill('#pc-n-laser', '10 W diode');
+  await until(() => sim.cfg.laserName === '10 W diode');
+  await shot(page, 'laser-devices');
+  await nav(page, 'cut');
+  const sentBefore = sim.sent.length;
+  await page.click('#pc-focus');
+  await page.waitForSelector('#pc-modal:not([hidden])');
+  check('Go to focus shows Z2 (3 + -1) and only a Z move', /G21 G90[\s\S]*G0 Z2/.test(await text(page, '#pc-modal-text')));
+  await page.click('#pc-modal-yes');
+  await until(async () => /At focus/.test(await text(page, '#pc-cut-msg')), 4000);
+  check('Go to focus moves Z only', Math.abs(sim.wpos().z - 2) < 1e-6 && sim.sent.slice(sentBefore).filter((l) => l !== '\x87').join('|') === 'G21 G90|G0 Z2', sim.sent.slice(sentBefore));
+  await page.fill('#pc-lf', '-5');
+  await until(() => sim.cfg.laserMaterials[0].focusOffset === -5);
+  await sleep(200);
+  check('a focus below the work disables Go to focus and fails the check', await page.$eval('#pc-focus', (e) => e.disabled) && /Focus: Focus height plus/.test(await text(page, '#pc-ready')));
+  await page.click('#pc-probe');
+  await sleep(200);
+  check('probing refuses to lift into the work', /would touch the work/.test(await text(page, '#pc-cut-msg')) && (await page.$('#pc-modal[hidden]')) !== null);
+  await page.fill('#pc-lf', '-1');
+  await until(() => sim.cfg.laserMaterials[0].focusOffset === -1);
+
+  // Diagnostics: accessory field.
+  await nav(page, 'diagnostics');
+  sim.acc = 'CM';
+  await page.check('#pc-live');
+  await until(async () => /Laser ON on/.test((await page.$$eval('.pc-lamp', (e) => e.map((x) => x.textContent.replace(/\s+/g, ' ')))).join('|')), 4000);
+  const lamps = (await page.$$eval('.pc-lamp', (e) => e.map((x) => x.textContent.replace(/\s+/g, ' ').trim())));
+  check('laser lamps: laser on, air on M7, laser mode on', lamps.includes('Laser ON on') && lamps.includes('Air assist on') && lamps.includes('Laser mode ($32) on') && lamps.length === 6, lamps);
+  await shot(page, 'laser-diagnostics');
+  sim.acc = '';
+  await until(async () => (await page.$$eval('.pc-lamp', (e) => e.map((x) => x.textContent.replace(/\s+/g, ' ').trim()))).includes('Laser ON off'), 4000);
+  check('no A: field means the laser is off', true);
+  await page.uncheck('#pc-live');
+
+  // Materials: engraving (thickness 0) allowed for the laser.
+  await nav(page, 'materials');
+  check('the laser library lists its four starting materials', (await page.$$('#pc-lmat-rows tr')).length === 4);
+  await page.fill('#pc-new-group', 'Acrylic');
+  await page.fill('#pc-new-thick', '0');
+  await page.click('#pc-add');
+  await until(() => sim.cfg.laserMaterials.length === 5);
+  check('a laser material with thickness 0 (engraving) is added to the laser library', sim.cfg.laserMaterials.some((m) => m.group === 'Acrylic' && m.thickness === 0) && sim.cfg.materials.length === 5);
+  await shot(page, 'laser-materials');
+
+  // Consumables: a laser job counts for the laser source only.
+  sim.job.status = 'running';
+  await page.evaluate(() => fetch('/api/server-state').then((r) => r.json()).then((s) => window.postMessage({ type: 'server-state-update', state: s }, '*')));
+  await sleep(200);
+  sim.cfg = sim.ctx.buildInitialConfig(JSON.parse(JSON.stringify(sim.settings)));
+  sim.finishJob('completed', 0);
+  await page.evaluate(() => fetch('/api/server-state').then((r) => r.json()).then((s) => window.postMessage({ type: 'server-state-update', state: s }, '*')));
+  await nav(page, 'consumables');
+  await until(async () => (await text(page, '#pc-u-lsec')) !== '0 s', 4000);
+  check('a laser job counts laser time, not electrode or nozzle', (await text(page, '#pc-u-lsec')) === '8 s' && sim.storage.consumables.electrode.pierces === 0 && sim.storage.consumables.laser.arcSec === 8, sim.storage);
+  check('only the laser source card shows', (await page.$$('[data-replaced]')).length === 1 && !!(await page.$('[data-replaced="laser"]')));
+  check('the history marks the job as laser', /Laser/.test(await text(page, '#pc-u-hist')));
+  await shot(page, 'laser-consumables');
+
+  // Back to plasma.
+  await page.click('#pc-tool [data-tool="plasma"]');
+  await until(() => sim.cfg.tool === 'plasma');
+  await nav(page, 'cut');
+  check('switching back to plasma shows plasma again', await page.$eval('#pc-t-amps', (e) => !!e.offsetParent) && (await text(page, '#pc-go')) === 'Prepare plasma cut');
+  check('no page errors in laser mode', o.errors.length === 0, o.errors);
+  await close(o);
+
+  // The tool is kept; settings from 0.1.0 open in plasma.
+  const k = await open({ settings: { tool: 'laser' }, program: SAMPLE_LASER, fw: { 32: '1', 30: '255' } });
+  check('a saved Laser choice opens in laser', (await k.page.getAttribute('#pc-root', 'data-tool')) === 'laser');
+  await until(async () => /S above/.test(await text(k.page, '#pc-check')));
+  check('S above $30 is an error (S1000 with $30 = 255)', /S above the controller's highest value \(\$30 = 255\)/.test(await text(k.page, '#pc-check')));
+  check('no page errors reopening in laser', k.errors.length === 0, k.errors);
+  await close(k);
+  const old = await open({ settings: { machineName: 'Table', materials: [{ id: 'ms-3', group: 'Mild steel', thickness: 3, amps: 45, pierceHeight: 3.8, pierceDelay: 0.4, cutHeight: 1.5, feed: 2500, kerf: 1.5, cutVolts: null, thc: true }], selectedMaterialId: 'ms-3', checkOnLoad: true, noticeOnLoad: false, probe: { feed: 300, distance: 50, switchOffset: 0, retract: 10 } } });
+  check('0.1.0 settings open in plasma with the laser defaults added', (await old.page.getAttribute('#pc-root', 'data-tool')) === 'plasma' && old.sim.cfg.laserMaterials.length === 4 && old.sim.cfg.materials.length === 1);
+  await close(old);
+}
+
 // ---------- every page at many screen sizes ----------
 {
   const sizes = [[3840, 2160], [1920, 1080], [1366, 768], [1024, 768], [800, 1280], [390, 844], [844, 390], [360, 640]];
   let all = true;
   const bad = [];
   for (const [w, h] of sizes) {
-    const o = await open({}, { width: w, height: h });
+    for (const tool of ['plasma', 'laser']) {
+    const o = await open({ settings: { tool } }, { width: w, height: h });
     for (const p of ['cut', 'materials', 'controller', 'diagnostics', 'devices', 'consumables']) {
       await nav(o.page, p);
       await sleep(150);
@@ -407,13 +561,14 @@ browser = await chromium.launch();
         const tables = Array.from(r.querySelectorAll('.pc-table-wrap')).map((t) => t.scrollWidth > t.clientWidth);
         return { pageX: document.documentElement.scrollWidth > window.innerWidth + 1, over: over.slice(0, 5), tables };
       });
-      if (m.pageX || m.over.length) { all = false; bad.push([w, h, p, m]); }
-      if (SHOTS && (w === 390 || w === 1366 || w === 3840)) await shot(o.page, 'size-' + w + 'x' + h + '-' + p);
+      if (m.pageX || m.over.length) { all = false; bad.push([w, h, tool, p, m]); }
+      if (SHOTS && (w === 390 || w === 1366 || w === 3840)) await shot(o.page, 'size-' + w + 'x' + h + '-' + tool + '-' + p);
     }
-    if (o.errors.length) { all = false; bad.push([w, h, 'errors', o.errors]); }
+    if (o.errors.length) { all = false; bad.push([w, h, tool, 'errors', o.errors]); }
     await close(o);
+    }
   }
-  check('every page fits from 4K to a small phone, no sideways scrolling, nothing outside the window', all, bad);
+  check('every page, plasma and laser, fits from 4K to a small phone, no sideways scrolling, nothing outside the window', all, bad);
 }
 
 await browser.close();
