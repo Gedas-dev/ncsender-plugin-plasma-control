@@ -35,11 +35,11 @@ export const DEFAULT_FW = {
 
 export const SAMPLE_LASER = [
   'G21 G90',
-  '(Coaster, 3 mm plywood)',
+  '(Flange, 12 mm mild steel, oxygen)',
   'G0 X10 Y10',
   'M8',
   'M4 S1000',
-  'G1 X60 Y10 F300',
+  'G1 X60 Y10 F1900',
   'G1 X60 Y60',
   'G1 X10 Y60',
   'G1 X10 Y10',

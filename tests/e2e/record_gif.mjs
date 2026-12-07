@@ -16,7 +16,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 const DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'pc-gif-'));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const sim = await new Sim({ program: SAMPLE_LASER, filename: 'coaster.nc', fw: { 32: '1' }, settings: { machineName: 'CNC table', thcName: 'External THC', cutterName: 'Air plasma 50 A', laserName: '10 W diode' } }).start();
+const sim = await new Sim({ program: SAMPLE_LASER, filename: 'flange.nc', fw: { 32: '1' }, settings: { machineName: 'CNC table', thcName: 'External THC', cutterName: 'Air plasma 50 A', laserName: 'Fiber 6 kW', selectedLaserId: 'k6-mild-steel-o2-12', laser: { head: 'raytools', headModel: 'BM115' } } }).start();
 const browser = await playwright.chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1280, height: 880 } });
 await page.goto('http://127.0.0.1:' + sim.port + '/');
@@ -42,21 +42,24 @@ async function click(sel, hold = 2) { await pointAt(sel); await frame(1); await 
 
 await frame(3);
 await click('#pc-tool [data-tool="laser"]', 4);
-await click('.pc-chip[data-id="ply-3"]', 1);
-await click('#pc-go', 6);
-await click('#pc-focus', 3);
+await click('#pc-go', 5);
 await click('#pc-modal-yes', 1);
-await sleep(1500);
-await frame(3);
+await sleep(1900);
+await frame(4);
+sim.thc = { volts: 0, letters: 'ATERU' };
 sim.acc = 'CF';
 await click('.pc-nav-btn[data-page="diagnostics"]', 1);
 await click('#pc-live', 1);
 await sleep(1400);
 await frame(4);
 await page.uncheck('#pc-live');
-await click('.pc-nav-btn[data-page="controller"]', 4);
 await click('.pc-nav-btn[data-page="materials"]', 4);
-await click('#pc-tool [data-tool="plasma"]', 4);
+await click('.pc-nav-btn[data-page="devices"]', 1);
+await page.evaluate(() => document.getElementById('pc-dev-laser').scrollIntoView());
+await sleep(300);
+await frame(5);
+await click('.pc-nav-btn[data-page="controller"]', 4);
+await click('#pc-tool [data-tool="plasma"]', 3);
 await click('.pc-nav-btn[data-page="cut"]', 3);
 
 await browser.close();

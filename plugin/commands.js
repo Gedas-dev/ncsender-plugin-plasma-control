@@ -27,7 +27,6 @@ var CONSUMABLE_KEYS = ['electrode', 'nozzle', 'laser'];
 var CONSUMABLE_NAMES = { electrode: 'Electrode', nozzle: 'Nozzle', laser: 'Laser source' };
 var CONSUMABLE_TOOL = { electrode: 'plasma', nozzle: 'plasma', laser: 'laser' };
 var DEFAULT_LIMITS = { electrode: { pierces: 400, arcMin: 90 }, nozzle: { pierces: 400, arcMin: 90 }, laser: { pierces: 0, arcMin: 0 } };
-var AIR_CODES = ['M8', 'M7', 'none'];
 
 // Starting points for a 45-50 A air plasma on mild steel. Every cutter has
 // its own cut chart; the window says so next to these numbers.
@@ -39,16 +38,112 @@ var DEFAULT_MATERIALS = [
   { id: 'ms-12', group: 'Mild steel', thickness: 12, amps: 50, pierceHeight: 4.5, pierceDelay: 1.2, cutHeight: 1.5, feed: 500, kerf: 1.9, cutVolts: null, thc: true }
 ];
 
-// Starting points for a 10 W diode laser. Laser sources differ a lot (a CO2
-// tube cuts many times faster); the window says so next to these numbers.
-// power is a share of $30, the controller's highest S. focusOffset moves the
-// focus below the surface (negative) or above it.
-var DEFAULT_LASER_MATERIALS = [
-  { id: 'ply-3', group: 'Plywood', thickness: 3, power: 100, speed: 300, passes: 2, airAssist: true, focusOffset: -1, mode: 'M4' },
-  { id: 'mdf-3', group: 'MDF', thickness: 3, power: 100, speed: 250, passes: 2, airAssist: true, focusOffset: -1, mode: 'M4' },
-  { id: 'card-2', group: 'Cardboard', thickness: 2, power: 70, speed: 900, passes: 1, airAssist: true, focusOffset: 0, mode: 'M4' },
-  { id: 'eng-wood', group: 'Wood engraving', thickness: 0, power: 30, speed: 3000, passes: 1, airAssist: false, focusOffset: 0, mode: 'M4' }
-];
+// Starting points for a 3, 6 or 12 kW fiber laser cutting metal, from the
+// published Raycus / IPG cutting tables for those powers: speed (the slower
+// end of each published range), gas, pressure, nozzle, focus and cut height.
+// Rows the tables give at lower power (2400 W at 3 kW) keep that power.
+// Pierce height and pierce delay are not in the tables: they follow the rule
+// in pierceFor() and must be tuned on test cuts. power is a share of $30.
+// Row: [group, gas, thickness, speed m/min, bar, nozzle, focus, cut height, power %]
+var LASER_TABLES = {
+  3: [
+    ['Mild steel N2/air', 'N2', 1, 28, 10, '1.5S', 0, 1, 100],
+    ['Mild steel N2/air', 'N2', 2, 16, 10, '2.0S', 0, 0.5, 100],
+    ['Mild steel O2', 'O2', 6, 2.2, 0.6, '1.2D', 4, 0.8, 100],
+    ['Mild steel O2', 'O2', 10, 1, 0.6, '1.2D', 4, 0.8, 100],
+    ['Mild steel O2', 'O2', 12, 0.9, 0.6, '3.0D', 4, 0.8, 80],
+    ['Mild steel O2', 'O2', 20, 0.5, 0.6, '4.0D', 4, 0.8, 80],
+    ['Stainless steel', 'N2', 1, 28, 10, '1.5S', 0, 0.8, 100],
+    ['Stainless steel', 'N2', 2, 18, 12, '2.0S', 0, 0.5, 100],
+    ['Stainless steel', 'N2', 3, 7, 12, '2.5S', -0.5, 0.5, 100],
+    ['Stainless steel', 'N2', 6, 2, 14, '3.0S', -3, 0.5, 100],
+    ['Stainless steel', 'N2', 10, 0.5, 16, '4.0S', -6, 0.5, 100],
+    ['Aluminium', 'N2', 1, 25, 12, '1.5S', 0, 0.8, 100],
+    ['Aluminium', 'N2', 2, 15, 12, '2.0S', 0, 0.5, 100],
+    ['Aluminium', 'N2', 3, 7, 14, '2.0S', -1, 0.5, 100],
+    ['Aluminium', 'N2', 6, 1.5, 16, '3.0S', -3.5, 0.5, 100]
+  ],
+  6: [
+    ['Mild steel N2/air', 'N2', 1, 30, 12, '1.5S', 0, 1, 100],
+    ['Mild steel N2/air', 'N2', 2, 20, 12, '2.0S', -1, 0.5, 100],
+    ['Mild steel N2/air', 'N2', 3, 12, 14, '2.0S', -1.5, 0.5, 100],
+    ['Mild steel N2/air', 'N2', 6, 4.5, 16, '3.5S', -3, 0.5, 100],
+    ['Mild steel O2', 'O2', 12, 1.9, 0.6, '1.2E', 5, 0.8, 100],
+    ['Mild steel O2', 'O2', 20, 0.6, 0.6, '1.6S', 13, 0.3, 100],
+    ['Stainless steel', 'N2', 1, 30, 10, '1.5S', 0, 0.8, 100],
+    ['Stainless steel', 'N2', 2, 25, 12, '2.0S', -1, 0.5, 100],
+    ['Stainless steel', 'N2', 3, 15, 12, '2.5S', -1.5, 0.5, 100],
+    ['Stainless steel', 'N2', 6, 4.5, 15, '3.0S', -3, 0.5, 100],
+    ['Stainless steel', 'N2', 10, 1.5, 15, '3.5S', -6, 0.5, 100],
+    ['Stainless steel', 'N2', 12, 1, 16, '3.5S', -7.5, 0.5, 100],
+    ['Stainless steel', 'N2', 20, 0.2, 20, '5.0S', -12, 0.3, 100],
+    ['Aluminium', 'N2', 1, 35, 12, '1.5S', 0, 1, 100],
+    ['Aluminium', 'N2', 2, 20, 12, '2.0S', -1, 0.5, 100],
+    ['Aluminium', 'N2', 3, 14, 14, '2.5S', -1.5, 0.5, 100],
+    ['Aluminium', 'N2', 6, 3.5, 16, '3.0S', -3, 0.5, 100],
+    ['Aluminium', 'N2', 10, 1, 18, '3.5S', -4.5, 0.5, 100],
+    ['Aluminium', 'N2', 12, 0.6, 18, '4.0S', -5, 0.5, 100]
+  ],
+  12: [
+    ['Mild steel N2/air', 'N2', 1, 50, 12, '1.5S', 0, 1, 100],
+    ['Mild steel N2/air', 'N2', 2, 40, 12, '2.0S', 0, 0.5, 100],
+    ['Mild steel N2/air', 'N2', 3, 30, 13, '2.0S', 0, 0.5, 100],
+    ['Mild steel N2/air', 'N2', 6, 10, 13, '2.5S', 0, 0.5, 100],
+    ['Mild steel N2/air', 'N2', 10, 5, 13, '4.0S', -3, 0.5, 100],
+    ['Mild steel O2', 'O2', 12, 3, 1, '1.6SP', -10, 1.5, 100],
+    ['Mild steel O2', 'O2', 20, 1.3, 0.6, '1.6E', 8, 0.8, 100],
+    ['Stainless steel', 'N2', 1, 50, 10, '2.0S', 0, 1, 100],
+    ['Stainless steel', 'N2', 2, 40, 12, '2.0S', 0, 0.5, 100],
+    ['Stainless steel', 'N2', 3, 30, 13, '2.0S', 0, 0.5, 100],
+    ['Stainless steel', 'N2', 6, 13, 8, '3.5B', 0, 0.5, 100],
+    ['Stainless steel', 'N2', 10, 6.5, 5, '5.0B', -1, 0.5, 100],
+    ['Stainless steel', 'N2', 12, 5, 6, '6.0B', -4, 0.5, 100],
+    ['Stainless steel', 'N2', 20, 1.2, 6, '7.0B', -11, 0.3, 100],
+    ['Aluminium', 'N2', 1, 45, 12, '2.0S', 0, 0.8, 100],
+    ['Aluminium', 'N2', 2, 30, 12, '2.0S', -1, 0.5, 100],
+    ['Aluminium', 'N2', 3, 20, 12, '2.0S', -1, 0.5, 100],
+    ['Aluminium', 'N2', 6, 10, 14, '2.5S', -3, 0.5, 100],
+    ['Aluminium', 'N2', 10, 4, 14, '5.0B', -5, 0.5, 100],
+    ['Aluminium', 'N2', 12, 2, 16, '5.0B', -5, 0.5, 100]
+  ]
+};
+var LASER_POWERS = [3, 6, 12];
+
+// Pierce height and delay grow with thickness; the tables do not give them.
+function pierceFor(t) {
+  return {
+    height: t <= 3 ? 3 : t <= 6 ? 4 : t <= 12 ? 5 : 6,
+    delay: t <= 1 ? 0.1 : t <= 2 ? 0.2 : t <= 3 ? 0.3 : t <= 6 ? 0.8 : t <= 10 ? 1.5 : t <= 12 ? 2 : 4
+  };
+}
+
+function laserDefaults(kw) {
+  var rows = LASER_TABLES[kw] || LASER_TABLES[6];
+  var out = [];
+  for (var i = 0; i < rows.length; i++) {
+    var r = rows[i];
+    var pierce = pierceFor(r[2]);
+    out.push({
+      id: 'k' + kw + '-' + r[0].toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-' + r[2],
+      group: r[0], thickness: r[2], power: r[8], speed: Math.round(r[3] * 1000), gas: r[1], pressure: r[4], nozzle: r[5], focus: r[6],
+      cutHeight: r[7], pierceHeight: pierce.height, pierceDelay: pierce.delay, kerf: 0, thc: true, mode: 'M4'
+    });
+  }
+  return out;
+}
+
+var GASES = ['O2', 'N2', 'Air'];
+var HEADS = ['raytools', 'wsx', 'other'];
+// off: focus set by hand on the head. analog: a 0-10 V focus input (Raytools
+// BM111, BM114S, BM115 through their focus controller) on a grblHAL analog
+// output. axis: a focus servo on a grblHAL axis (WSX NC30 and similar, whose
+// focus lens is driven by a servo drive).
+var FOCUS_METHODS = ['off', 'analog', 'axis'];
+var FOCUS_AXES = ['A', 'B', 'C', 'U', 'V', 'W'];
+// How each gas is switched: M8 (flood), M7 (mist), an aux output P0-P15
+// (M64/M65), or by hand.
+var GAS_SWITCHES = ['M8', 'M7', 'manual', 'P0', 'P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8', 'P9', 'P10', 'P11', 'P12', 'P13', 'P14', 'P15'];
+var DEFAULT_GAS = { O2: 'M8', N2: 'M7', Air: 'M7' };
 
 var CFG = null;
 
@@ -103,7 +198,10 @@ function sanitizeLaserMaterial(m, i) {
   if (!m || typeof m !== 'object') return null;
   var power = num(m.power, NaN, 0.1, 100);
   var speed = num(m.speed, NaN, 1, 100000);
-  if (!isFinite(power) || !isFinite(speed)) return null;
+  var ph = num(m.pierceHeight, NaN, 0.1, 50);
+  var pd = num(m.pierceDelay, NaN, 0, 30);
+  var ch = num(m.cutHeight, NaN, 0.1, 50);
+  if (!isFinite(power) || !isFinite(speed) || !isFinite(ph) || !isFinite(pd) || !isFinite(ch)) return null;
   var id = text(m.id, '', 40);
   if (!/^[A-Za-z0-9_-]+$/.test(id)) id = 'l-' + i;
   return {
@@ -112,9 +210,15 @@ function sanitizeLaserMaterial(m, i) {
     thickness: num(m.thickness, 0, 0, 200),
     power: power,
     speed: speed,
-    passes: Math.round(num(m.passes, 1, 1, 50)),
-    airAssist: m.airAssist !== false,
-    focusOffset: num(m.focusOffset, 0, -50, 50),
+    gas: GASES.indexOf(m.gas) >= 0 ? m.gas : 'N2',
+    pressure: num(m.pressure, 0, 0, 40),
+    nozzle: text(m.nozzle, '', 8).replace(/[^A-Za-z0-9.]/g, ''),
+    focus: num(m.focus, 0, -30, 30),
+    cutHeight: ch,
+    pierceHeight: ph,
+    pierceDelay: pd,
+    kerf: num(m.kerf, 0, 0, 5),
+    thc: m.thc !== false,
     mode: m.mode === 'M3' ? 'M3' : 'M4'
   };
 }
@@ -133,6 +237,37 @@ function sanitizeMaterials(list, clean) {
   return out.length ? out : null;
 }
 
+function sanitizeLaserConfig(rawLaser) {
+  if (!rawLaser || typeof rawLaser !== 'object') rawLaser = {};
+  var sourceKw = LASER_POWERS.indexOf(rawLaser.sourceKw) >= 0 ? rawLaser.sourceKw : 6;
+  var laser = rawLaser;
+  var af = laser.autofocus && typeof laser.autofocus === 'object' ? laser.autofocus : {};
+  var rawGas = laser.gas && typeof laser.gas === 'object' ? laser.gas : {};
+  var gas = {};
+  for (var gi = 0; gi < GASES.length; gi++) gas[GASES[gi]] = GAS_SWITCHES.indexOf(rawGas[GASES[gi]]) >= 0 ? rawGas[GASES[gi]] : DEFAULT_GAS[GASES[gi]];
+  return {
+    sourceKw: sourceKw,
+    head: HEADS.indexOf(laser.head) >= 0 ? laser.head : 'other',
+    headModel: text(laser.headModel, '', 40),
+    autofocus: {
+      method: FOCUS_METHODS.indexOf(af.method) >= 0 ? af.method : 'off',
+      port: Math.round(num(af.port, 0, 0, 15)),
+      axis: FOCUS_AXES.indexOf(af.axis) >= 0 ? af.axis : 'A',
+      axisAtZero: num(af.axisAtZero, 0, -10000, 10000),
+      unitsPerMm: num(af.unitsPerMm, 1, -1000, 1000),
+      minMm: num(af.minMm, -10, -100, 100),
+      maxMm: num(af.maxMm, 10, -100, 100),
+      mmAt0V: num(af.mmAt0V, -22.5, -100, 100),
+      mmAt10V: num(af.mmAt10V, 22.5, -100, 100),
+      qAt0V: num(af.qAt0V, 0, -100000, 100000),
+      qAt10V: num(af.qAt10V, 10, -100000, 100000)
+    },
+    probeOffset: num(laser.probeOffset, 0, 0, 50),
+    retract: num(laser.retract, 5, 1, 100),
+    gas: gas
+  };
+}
+
 var buildInitialConfig = function (raw) {
   if (!raw || typeof raw !== 'object') raw = {};
   var mats = sanitizeMaterials(raw.materials);
@@ -145,16 +280,14 @@ var buildInitialConfig = function (raw) {
   for (var j = 0; j < mats.length; j++) if (mats[j].id === selected) found = true;
   if (!found) selected = mats.length ? mats[0].id : '';
   var probe = raw.probe && typeof raw.probe === 'object' ? raw.probe : {};
+  var rawLaser = raw.laser && typeof raw.laser === 'object' ? raw.laser : {};
+  var sourceKw = LASER_POWERS.indexOf(rawLaser.sourceKw) >= 0 ? rawLaser.sourceKw : 6;
   var lmats = sanitizeMaterials(raw.laserMaterials, sanitizeLaserMaterial);
-  if (!lmats) {
-    lmats = [];
-    for (var li = 0; li < DEFAULT_LASER_MATERIALS.length; li++) lmats.push(copyMaterial(DEFAULT_LASER_MATERIALS[li]));
-  }
+  if (!lmats) lmats = laserDefaults(sourceKw);
   var lsel = text(raw.selectedLaserId, '', 40);
   var lfound = false;
   for (var lj = 0; lj < lmats.length; lj++) if (lmats[lj].id === lsel) lfound = true;
   if (!lfound) lsel = lmats.length ? lmats[0].id : '';
-  var laser = raw.laser && typeof raw.laser === 'object' ? raw.laser : {};
   var cfg = {
     tool: raw.tool === 'laser' ? 'laser' : 'plasma',
     machineName: text(raw.machineName, '', 80),
@@ -165,11 +298,7 @@ var buildInitialConfig = function (raw) {
     selectedMaterialId: selected,
     laserMaterials: lmats,
     selectedLaserId: lsel,
-    laser: {
-      focusZ: num(laser.focusZ, 2, 0, 100),
-      plateThickness: num(laser.plateThickness, 0, 0, 50),
-      airAssist: AIR_CODES.indexOf(laser.airAssist) >= 0 ? laser.airAssist : 'M8'
-    },
+    laser: sanitizeLaserConfig(rawLaser),
     checkOnLoad: raw.checkOnLoad !== false,
     noticeOnLoad: raw.noticeOnLoad === true,
     probe: {
@@ -250,12 +379,12 @@ var MAX_SCAN_CHARS = 4000000;
 var MAX_SCAN_LINES = 40000;
 
 function newMachine() {
-  return { x: 0, y: 0, z: 0, motion: 0, abs: true, inch: false, feed: 0, torch: false, s: 0, mist: false, flood: false };
+  return { x: 0, y: 0, z: 0, motion: 0, abs: true, inch: false, feed: 0, torch: false, s: 0, mist: false, flood: false, aux: {} };
 }
 
 function newEvent() {
   return { line: 0, torchOn: false, torchOff: false, programEnd: false, moved: false, fx: 0, fy: 0, fz: 0, tx: 0, ty: 0, tz: 0, i: 0, j: 0, hasIJ: false, zWord: false,
-    comp: false, m3: false, m4: false, m6: false, m190: false, auxOn: false, materialComment: false, bracket: false, sWord: false };
+    comp: false, m3: false, m4: false, m6: false, m190: false, auxOn: false, materialComment: false, bracket: false, sWord: false, dwell: false, auxOff: false };
 }
 
 // Reads every line (or up to `last`), keeping a modal state, and calls
@@ -281,9 +410,9 @@ function scanProgram(content, last, visit) {
     var line = content.substring(pos, end);
     pos = end + 1;
     ev.line = lineNo; ev.torchOn = false; ev.torchOff = false; ev.programEnd = false; ev.moved = false; ev.hasIJ = false; ev.zWord = false;
-    ev.i = 0; ev.j = 0; ev.comp = false; ev.m3 = false; ev.m4 = false; ev.m6 = false; ev.m190 = false; ev.auxOn = false; ev.materialComment = false; ev.sWord = false;
+    ev.i = 0; ev.j = 0; ev.comp = false; ev.m3 = false; ev.m4 = false; ev.m6 = false; ev.m190 = false; ev.auxOn = false; ev.materialComment = false; ev.sWord = false; ev.dwell = false; ev.auxOff = false;
     ev.bracket = line.indexOf('[') >= 0;
-    var wx = 0, wy = 0, wz = 0, hx = false, hy = false, hz = false, axis = false, nonModal = false;
+    var wx = 0, wy = 0, wz = 0, hx = false, hy = false, hz = false, axis = false, nonModal = false, wp = -1;
     var newMotion = -1, newAbs = st.abs, newInch = st.inch;
     var n = line.length;
     var k = 0;
@@ -321,6 +450,7 @@ function scanProgram(content, last, visit) {
           else if (t === 200) newInch = true;
           else if (t === 210) newInch = false;
           else if (t >= 410 && t < 430) ev.comp = true;
+          else if (t === 40) ev.dwell = true;
           else if (t === 100 || t === 280 || t === 300 || t === 530 || t === 920 || (t >= 380 && t < 390)) nonModal = true;
         } else { // M
           if (t === 30 || t === 40) { ev.torchOn = true; if (t === 40) ev.m4 = true; else ev.m3 = true; }
@@ -329,17 +459,23 @@ function scanProgram(content, last, visit) {
           else if (t === 60) ev.m6 = true;
           else if (t === 1900) ev.m190 = true;
           else if (t === 620 || t === 640) ev.auxOn = true;
+          else if (t === 630 || t === 650) ev.auxOff = true;
           else if (t === 70) st.mist = true;
           else if (t === 80) st.flood = true;
           else if (t === 90) { st.mist = false; st.flood = false; }
         }
       } else if (c === 70) st.feed = val;
       else if (c === 83) { st.s = val; ev.sWord = true; }
+      else if (c === 80) wp = Math.round(val);
       else if (c === 88) { wx = val; hx = true; axis = true; }
       else if (c === 89) { wy = val; hy = true; axis = true; }
       else if (c === 90) { wz = val; hz = true; axis = true; ev.zWord = true; }
       else if (c === 73) { ev.i = val; ev.hasIJ = true; }
       else if (c === 74) { ev.j = val; ev.hasIJ = true; }
+    }
+    if (wp >= 0 && wp < 64) {
+      if (ev.auxOn) st.aux['P' + wp] = true;
+      else if (ev.auxOff) st.aux['P' + wp] = false;
     }
     if (newMotion >= 0) st.motion = newMotion;
     st.abs = newAbs;
@@ -355,7 +491,7 @@ function scanProgram(content, last, visit) {
       ev.tx = tx; ev.ty = ty; ev.tz = tz;
       st.x = tx; st.y = ty; st.z = tz;
     }
-    if (ev.programEnd) { st.torch = false; st.mist = false; st.flood = false; }
+    if (ev.programEnd) { st.torch = false; st.mist = false; st.flood = false; st.aux = {}; }
     visit(st, ev);
   }
   return true;
@@ -471,23 +607,34 @@ function validateProgram(content, material) {
 
 // ---------- laser program check ----------
 
-// opts.sMax: the controller's highest S ($30), when the window knows it.
-// opts.air: 'M8', 'M7' or 'none', the code that switches the air assist.
+function gasIsOn(st, sw) {
+  if (sw === 'M8') return st.flood;
+  if (sw === 'M7') return st.mist;
+  if (sw && sw.charAt(0) === 'P') return st.aux[sw] === true;
+  return true;
+}
+
+// Metal cutting with a fiber laser. opts.sMax: the controller's highest S
+// ($30), opts.laserMode: $32 (true, false or null when not known), opts.gas:
+// how each gas is switched ({ O2: 'M8', N2: 'P2', Air: 'manual' }).
 function validateLaser(content, material, opts) {
   opts = opts || {};
   var sMax = typeof opts.sMax === 'number' && opts.sMax > 0 ? opts.sMax : null;
-  var air = AIR_CODES.indexOf(opts.air) >= 0 ? opts.air : 'M8';
-  var report = { ok: true, errors: [], warnings: [], info: [], stats: { lines: 0, pierces: 0, cutLengthMm: 0, units: 'mm', cutFeed: null, power: null, sMaxUsed: null }, dryRunCopy: false, tool: 'laser' };
+  var laserMode = opts.laserMode === true || opts.laserMode === false ? opts.laserMode : null;
+  var gasMap = opts.gas && typeof opts.gas === 'object' ? opts.gas : DEFAULT_GAS;
+  var gasSw = material ? (GAS_SWITCHES.indexOf(gasMap[material.gas]) >= 0 ? gasMap[material.gas] : DEFAULT_GAS[material.gas]) : 'manual';
+  var report = { ok: true, errors: [], warnings: [], info: [], stats: { lines: 0, pierces: 0, cutLengthMm: 0, units: 'mm', cutFeed: null, power: null }, dryRunCopy: false, tool: 'laser' };
   if (typeof content !== 'string' || !/\S/.test(content)) {
     report.ok = false;
     report.errors.push('The program is empty.');
     return report;
   }
   report.dryRunCopy = isDryRunCopy(content);
-  var comp = newHits(), m3 = newHits(), m6 = newHits(), zDuringBeam = newHits(), noAir = newHits(), overS = newHits(), zeroS = newHits();
-  var hasMotion = false, sawInch = false, ended = false, lines = 0, starts = 0, cut = 0, sHigh = 0;
+  var comp = newHits(), m3 = newHits(), m6 = newHits(), zDuringCut = newHits(), noGas = newHits(), overS = newHits(), zeroS = newHits(), rapidOn = newHits(), noDwell = newHits(), upperMaterial = newHits(), m190 = newHits();
+  var hasMotion = false, sawInch = false, ended = false, lines = 0, starts = 0, cut = 0;
   var feeds = [], feedLens = [], powers = [], powerLens = [];
-  var wasOn = false;
+  var wasOn = false, piercing = false, dwelled = false, cutSincePierce = false;
+  var wantDwell = !!(material && !material.thc && material.pierceDelay > 0);
   function tally(keys, lens, key, len) {
     var at = -1;
     for (var n = 0; n < keys.length; n++) if (keys[n] === key) { at = n; break; }
@@ -496,24 +643,34 @@ function validateLaser(content, material, opts) {
   }
   var read = scanProgram(content, 0, function (st, ev) {
     lines = ev.line;
+    if (ev.materialComment && !ev.bracket) hit(upperMaterial, ev.line);
+    if (ev.m190) hit(m190, ev.line);
     if (ev.comp) hit(comp, ev.line);
     if (ev.m3) hit(m3, ev.line);
     if (ev.m6) hit(m6, ev.line);
     if (st.inch) sawInch = true;
-    if (ev.torchOn && !wasOn) starts++;
+    if (ev.torchOn && !wasOn) { starts++; piercing = true; dwelled = false; cutSincePierce = false; }
+    if (ev.dwell && st.torch) dwelled = true;
     if (ev.programEnd) ended = true;
-    if (ev.sWord && st.s > sHigh) sHigh = st.s;
     if (ev.sWord && sMax !== null && st.s > sMax + 1e-6) hit(overS, ev.line);
     if (ev.moved) {
       hasMotion = true;
+      if (st.torch && st.motion === 0 && laserMode === false) hit(rapidOn, ev.line);
       if (st.torch && st.motion !== 0) {
+        var xy = Math.abs(ev.tx - ev.fx) > 1e-6 || Math.abs(ev.ty - ev.fy) > 1e-6;
         var len = moveLength(st.motion, ev) * (st.inch ? 25.4 : 1);
-        cut += len;
-        if (st.feed > 0) tally(feeds, feedLens, Math.round(st.feed * (st.inch ? 25.4 : 1)), len);
-        tally(powers, powerLens, st.s, len);
-        if (st.s <= 0) hit(zeroS, ev.line);
-        if (ev.zWord && Math.abs(ev.tz - ev.fz) > 1e-6) hit(zDuringBeam, ev.line);
-        if (air !== 'none' && !(air === 'M8' ? st.flood : st.mist)) hit(noAir, ev.line);
+        if (xy) {
+          if (piercing && wantDwell && !dwelled) hit(noDwell, ev.line);
+          piercing = false;
+          cut += len;
+          if (st.feed > 0) tally(feeds, feedLens, Math.round(st.feed * (st.inch ? 25.4 : 1)), len);
+          tally(powers, powerLens, st.s, len);
+          if (st.s <= 0) hit(zeroS, ev.line);
+          if (!gasIsOn(st, gasSw)) hit(noGas, ev.line);
+        }
+        // Lowering from pierce height to cut height before the first XY move is part of the pierce.
+        if (ev.zWord && Math.abs(ev.tz - ev.fz) > 1e-6 && cutSincePierce && material && material.thc) hit(zDuringCut, ev.line);
+        if (xy) cutSincePierce = true;
       }
     }
     wasOn = st.torch;
@@ -534,44 +691,75 @@ function validateLaser(content, material, opts) {
   var bestS = null;
   bestLen = -1;
   for (i = 0; i < powers.length; i++) if (powerLens[i] > bestLen) { bestLen = powerLens[i]; bestS = powers[i]; }
-  report.stats.sMaxUsed = sHigh;
   if (bestS !== null && sMax !== null) report.stats.power = Math.round(bestS / sMax * 1000) / 10;
 
-  if (report.dryRunCopy) report.info.push('This is a dry-run copy: the laser commands were taken out, so the laser will not fire.');
+  var dry = report.dryRunCopy;
+  if (dry) report.info.push('This is a dry-run copy: the laser commands were taken out, so the laser will not fire.');
   else if (starts === 0) report.errors.push('No laser-on command (M3 or M4) was found, so this program never fires the laser.');
   if (!hasMotion) report.errors.push('The program has no moves.');
   if (comp.count) report.errors.push('Cutter compensation (G41/G42) on line ' + lineNumbers(comp) + ': grblHAL does not support it. Apply the kerf in your CAM program instead.');
   if (overS.count) report.errors.push('S above the controller\'s highest value ($30 = ' + fmt(sMax) + ') on line ' + lineNumbers(overS) + '. The laser runs at full power there, whatever the program meant.');
-  if (m3.count && material && material.mode === 'M4' && !report.dryRunCopy) report.warnings.push('M3 (constant power) on line ' + lineNumbers(m3) + '. The material is set to M4 (dynamic power), which lowers the power as the machine slows, so corners do not burn deeper.');
-  if (zeroS.count) report.warnings.push('The laser is switched on with S0 on line ' + lineNumbers(zeroS) + ', so those moves do not burn.');
+  if (rapidOn.count) report.errors.push('Rapid moves (G0) with the laser on, on line ' + lineNumbers(rapidOn) + ', and laser mode is off ($32 = 0): the beam stays on during them and cuts across the sheet. Switch the laser off (M5) before each rapid move.');
+  if (noDwell.count && !dry) report.warnings.push('No pierce dwell (G4) before cutting on line ' + lineNumbers(noDwell) + '. Height control is off for this material, so the program has to pierce: hold for about ' + fmt(material.pierceDelay) + ' s after switching the laser on.');
+  if (m3.count && material && material.mode === 'M4' && !dry) report.warnings.push('M3 (constant power) on line ' + lineNumbers(m3) + '. The material is set to M4 (dynamic power), which lowers the power as the machine slows in corners.');
+  if (zeroS.count) report.warnings.push('The laser is switched on with S0 on line ' + lineNumbers(zeroS) + ', so those moves do not cut.');
+  if (noGas.count && !dry) report.warnings.push('The material is cut with ' + gasName(material.gas) + ', switched by ' + gasSw + ', but the program cuts without it on line ' + lineNumbers(noGas) + '. Without assist gas the cut does not go through and the lens can be damaged.');
+  if (gasSw === 'manual' && material && !dry && starts) report.info.push('Assist gas (' + gasName(material.gas) + ', ' + fmt(material.pressure) + ' bar) is switched by hand. Open it before you start.');
   if (m6.count) report.warnings.push('Tool change (M6) on line ' + lineNumbers(m6) + ': a laser program should not ask for a tool change.');
-  if (zDuringBeam.count) report.warnings.push('Z moves while the laser is on, on line ' + lineNumbers(zDuringBeam) + '. That moves the focus during the cut.');
-  if (noAir.count && material && material.airAssist && !report.dryRunCopy) report.warnings.push('The material wants air assist, but the program cuts without ' + air + ' on line ' + lineNumbers(noAir) + '. Without air, cuts char and the lens gets dirty.');
-  if (!ended && !report.dryRunCopy) report.info.push('The program has no M2 or M30 at the end.');
-  if (sMax === null && !report.dryRunCopy && starts) report.info.push('The power check needs the controller\'s $30. Open Plasma & Laser Control with the controller connected.');
-  if (material && !report.dryRunCopy) {
+  if (zDuringCut.count) report.warnings.push('Z moves while the laser is cutting, on line ' + lineNumbers(zDuringCut) + '. With height control on, the controller moves Z too.');
+  if (upperMaterial.count) report.warnings.push('Material line on line ' + lineNumbers(upperMaterial) + ' will be ignored: ncSender sends it in capitals and grblHAL only reads a lower-case "o=". Use Prepare laser cut instead, or put the material name in square brackets.');
+  if (m190.count) report.info.push('The program picks its own material with M190 on line ' + lineNumbers(m190) + '. It replaces the one sent from Plasma & Laser Control.');
+  if (!ended && !dry) report.info.push('The program has no M2 or M30 at the end.');
+  if (sMax === null && !dry && starts) report.info.push('The power check needs the controller\'s $30. Open Plasma & Laser Control with the controller connected.');
+  if (material && !dry) {
     if (best) {
       var ratio = best / material.speed;
-      if (ratio > 1.25 || ratio < 0.75) report.warnings.push('The program moves at ' + best + ' mm/min while the laser is on, but the material ' + materialName(material) + ' is set to ' + fmt(material.speed) + ' mm/min.');
+      if (ratio > 1.25 || ratio < 0.75) report.warnings.push('The program cuts at ' + best + ' mm/min, but the material ' + materialName(material) + ' is set to ' + fmt(material.speed) + ' mm/min.');
     }
     if (report.stats.power !== null && Math.abs(report.stats.power - material.power) > 15) {
-      report.warnings.push('The program burns at ' + fmt(report.stats.power) + '% power, but the material ' + materialName(material) + ' is set to ' + fmt(material.power) + '%.');
+      report.warnings.push('The program cuts at ' + fmt(report.stats.power) + '% power, but the material ' + materialName(material) + ' is set to ' + fmt(material.power) + '%.');
     }
   }
   report.ok = report.errors.length === 0;
   return report;
 }
 
+function gasName(g) { return g === 'O2' ? 'oxygen' : g === 'N2' ? 'nitrogen' : 'air'; }
+
 // What the window and the load check use: the plasma or the laser check.
 function checkProgram(content, cfg, opts) {
   if (cfg && cfg.tool === 'laser') {
     var lm = opts && opts.materialId ? findLaserMaterial(cfg, opts.materialId) : selectedLaserMaterial(cfg);
-    return validateLaser(content, lm, { sMax: opts && opts.sMax, air: cfg.laser ? cfg.laser.airAssist : 'M8' });
+    return validateLaser(content, lm, { sMax: opts && opts.sMax, laserMode: opts ? opts.laserMode : null, gas: cfg.laser ? cfg.laser.gas : null });
   }
   var pm = opts && opts.materialId ? findMaterial(cfg, opts.materialId) : selectedMaterial(cfg);
   var r = validateProgram(content, pm);
   r.tool = 'plasma';
   return r;
+}
+
+// The line that sets the focus of an auto-focus head: M68 on an analog
+// output for a 0-10 V focus input (Raytools), or a machine-coordinate move
+// of the focus axis (WSX servo). Returns { line } or { error }.
+function focusLine(af, focus) {
+  if (!af || af.method === 'off' || !af.method) return { line: null };
+  if (af.method === 'axis') {
+    var lo = Math.min(af.minMm, af.maxMm), hi = Math.max(af.minMm, af.maxMm);
+    if (focus < lo - 1e-9 || focus > hi + 1e-9) return { error: 'Focus ' + fmt(focus) + ' mm is outside the head\'s range (' + fmt(lo) + ' to ' + fmt(hi) + ' mm).' };
+    if (!af.unitsPerMm) return { error: 'The focus axis scale is 0, so the focus cannot be set. Check it on the Devices page.' };
+    return { line: 'G53 G0 ' + af.axis + fmt(af.axisAtZero + focus * af.unitsPerMm) };
+  }
+  if (af.mmAt10V === af.mmAt0V) return { error: 'The focus at 0 V and at 10 V are the same, so the focus cannot be set. Check them on the Devices page.' };
+  var share = (focus - af.mmAt0V) / (af.mmAt10V - af.mmAt0V);
+  if (share < -1e-9 || share > 1 + 1e-9) return { error: 'Focus ' + fmt(focus) + ' mm is outside the head\'s range (' + fmt(Math.min(af.mmAt0V, af.mmAt10V)) + ' to ' + fmt(Math.max(af.mmAt0V, af.mmAt10V)) + ' mm).' };
+  var q = af.qAt0V + Math.max(0, Math.min(1, share)) * (af.qAt10V - af.qAt0V);
+  return { line: 'M68 E' + af.port + ' Q' + fmt(q) };
+}
+
+// The plasma plugin's temporary material for a laser material: grblHAL
+// handles pierce height, pierce delay, cut height and height control the same way.
+function laserMaterialLine(m) {
+  return materialLine({ pierceHeight: m.pierceHeight, pierceDelay: m.pierceDelay, cutHeight: m.cutHeight, feed: m.speed, kerf: m.kerf, cutVolts: null, amps: 0, thc: m.thc, group: m.group, thickness: m.thickness });
 }
 
 // ---------- dry run ----------
@@ -597,7 +785,7 @@ function blankUsage() {
     var k = CONSUMABLE_KEYS[i];
     c[k] = { pierces: 0, arcSec: 0, replacedAt: null, limitPierces: DEFAULT_LIMITS[k].pierces, limitArcMin: DEFAULT_LIMITS[k].arcMin, warned: false };
   }
-  return { v: STORAGE_VERSION, total: { pierces: 0, arcSec: 0, jobs: 0 }, laserTotal: { sec: 0, jobs: 0 }, consumables: c, history: [], lastCheck: null, sMax: null };
+  return { v: STORAGE_VERSION, total: { pierces: 0, arcSec: 0, jobs: 0 }, laserTotal: { sec: 0, jobs: 0 }, consumables: c, history: [], lastCheck: null, sMax: null, laserMode: null };
 }
 
 function loadUsage() {
@@ -635,6 +823,7 @@ function loadUsage() {
   }
   if (u.lastCheck && typeof u.lastCheck === 'object') base.lastCheck = u.lastCheck;
   base.sMax = num(u.sMax, null, 1, 1000000);
+  base.laserMode = u.laserMode === true || u.laserMode === false ? u.laserMode : null;
   return base;
 }
 
@@ -702,7 +891,7 @@ function onGcodeProgramLoad(content, context, settings) {
     var cfg = settings || CFG || buildInitialConfig({});
     if (!cfg.checkOnLoad) return content;
     var u = loadUsage();
-    var report = checkProgram(content, cfg, { sMax: u.sMax });
+    var report = checkProgram(content, cfg, { sMax: u.sMax, laserMode: u.laserMode });
     var file = context && context.filename ? String(context.filename) : '';
     u.lastCheck = { at: Date.now(), file: text(file, '', 120), report: report };
     saveUsage(u);
@@ -750,20 +939,37 @@ function handleRequest(p) {
   var u;
   if (action === 'hello') {
     u = loadUsage();
-    return { ok: true, version: PC_VERSION, config: cfg, defaults: DEFAULT_MATERIALS, laserDefaults: DEFAULT_LASER_MATERIALS, usage: publicUsage(u), lastCheck: u.lastCheck };
+    return { ok: true, version: PC_VERSION, config: cfg, defaults: DEFAULT_MATERIALS, laserDefaults: laserDefaults(cfg.laser.sourceKw), laserSets: { 3: laserDefaults(3), 6: laserDefaults(6), 12: laserDefaults(12) }, gasSwitches: GAS_SWITCHES, usage: publicUsage(u), lastCheck: u.lastCheck };
   }
   if (action === 'check') {
     var prog = pluginContext.getProgram();
     u = loadUsage();
     var sMax = num(p.sMax, null, 1, 1000000);
     if (sMax !== null) u.sMax = sMax;
+    if (p.laserMode === true || p.laserMode === false) u.laserMode = p.laserMode;
     if (!prog || typeof prog.text !== 'string') { saveUsage(u); return { ok: true, report: null }; }
     var tool = p.tool === 'laser' || p.tool === 'plasma' ? p.tool : cfg.tool;
+    // The window sends the material and laser settings it shows, so a check
+    // right after an edit does not wait for ncSender to reload the settings.
     var view = { tool: tool, materials: cfg.materials, selectedMaterialId: cfg.selectedMaterialId, laserMaterials: cfg.laserMaterials, selectedLaserId: cfg.selectedLaserId, laser: cfg.laser };
-    var report = checkProgram(prog.text, view, { materialId: p.materialId ? String(p.materialId) : '', sMax: u.sMax });
+    var sent = tool === 'laser' ? sanitizeLaserMaterial(p.material, 0) : sanitizeMaterial(p.material, 0);
+    if (sent) {
+      if (tool === 'laser') { view.laserMaterials = [sent]; view.selectedLaserId = sent.id; }
+      else { view.materials = [sent]; view.selectedMaterialId = sent.id; }
+      p.materialId = sent.id;
+    }
+    if (tool === 'laser' && p.laser && typeof p.laser === 'object') view.laser = sanitizeLaserConfig(p.laser);
+    var report = checkProgram(prog.text, view, { materialId: p.materialId ? String(p.materialId) : '', sMax: u.sMax, laserMode: u.laserMode });
     u.lastCheck = { at: Date.now(), file: (u.lastCheck && u.lastCheck.file) || '', report: report };
     saveUsage(u);
     return { ok: true, report: report, stamp: prog.stamp };
+  }
+  if (action === 'materialLine' && p.tool === 'laser') {
+    var lmat = findLaserMaterial(cfg, String(p.materialId || ''));
+    if (!lmat) return { ok: false, error: 'That laser material was not found.' };
+    var fl = focusLine(cfg.laser.autofocus, lmat.focus);
+    if (fl.error) return { ok: false, error: fl.error };
+    return { ok: true, line: laserMaterialLine(lmat), focusLine: fl.line, name: materialName(lmat) };
   }
   if (action === 'materialLine') {
     var m = sanitizeMaterial(p.material, 0) || findMaterial(cfg, String(p.materialId || ''));
@@ -809,4 +1015,4 @@ function onRequest(p) {
   }
 }
 
-export { buildInitialConfig, onSettingsApplied, onGcodeProgramLoad, onAfterJobEnd, onRequest, validateProgram, validateLaser, checkProgram, materialLine, materialName, dryRunContent, countUsage, sanitizeMaterial, sanitizeLaserMaterial, loadUsage, addUsage, isDryRunCopy };
+export { focusLine, laserDefaults, buildInitialConfig, onSettingsApplied, onGcodeProgramLoad, onAfterJobEnd, onRequest, validateProgram, validateLaser, checkProgram, materialLine, laserMaterialLine, materialName, dryRunContent, countUsage, sanitizeMaterial, sanitizeLaserMaterial, loadUsage, addUsage, isDryRunCopy };

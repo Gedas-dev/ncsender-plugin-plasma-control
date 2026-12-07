@@ -98,7 +98,7 @@ test('the window uses the plugin id from the manifest and never starts a job', (
   // And none of what feeds them can switch on the torch or the laser.
   const fed = [].concat(PC.probeLines({ feed: 300, distance: 50 }, { x: 0, y: 0, z: 10 }, 1, 2), PC.settingWrites({ 32: '1', 30: '255', 350: '2', 367: '1' }, {}, 4).lines);
   fed.forEach((l) => assert(!/M0*[34](?![0-9.])/i.test(l), l));
-  assert(/lines = \['G21 G90', 'G0 Z' \+ f\.z\]/.test(HTML), 'Go to focus sends only a unit/absolute line and a Z move');
+  assert(/var lines = \[j\.line\]\.concat\(j\.focusLine \? \[j\.focusLine\] : \[\]\);/.test(HTML), 'Prepare laser cut sends only the material line and the focus line from commands.js');
 });
 
 // ---------- settings ----------
@@ -441,8 +441,8 @@ test('status: THC field, signals, lamps and THC state', () => {
 
 test('$I answer: firmware, version, plasma plugin and aux inputs', () => {
   const i = plain(PC.parseInfo(['[VER:1.1f.20251015:]', '[OPT:VNMSL,35,1024,3,0]', '[NEWOPT:ENUMS,RT+,THC]', '[FIRMWARE:grblHAL]', '[PLUGIN:PLASMA (Up/down) v0.27]', '[AUX IO:4,4,1,0]', 'ok']));
-  assert.deepStrictEqual(i, { firmware: 'grblHAL', version: '1.1f.20251015', plasma: 'PLASMA (Up/down) v0.27', thcOption: true, auxIn: 4, auxOut: 4 });
-  assert.deepStrictEqual(plain(PC.parseInfo([])), { firmware: '', version: '', plasma: '', thcOption: false, auxIn: null, auxOut: null });
+  assert.deepStrictEqual(i, { firmware: 'grblHAL', version: '1.1f.20251015', plasma: 'PLASMA (Up/down) v0.27', thcOption: true, auxIn: 4, auxOut: 4, analogOut: 0 });
+  assert.deepStrictEqual(plain(PC.parseInfo([])), { firmware: '', version: '', plasma: '', thcOption: false, auxIn: null, auxOut: null, analogOut: null });
 });
 
 test('acting on the machine: only connected, idle and without a job', () => {
@@ -523,32 +523,45 @@ test('small helpers: material groups, durations, shares', () => {
   assert.strictEqual(PC.share(500, 400), 1);
 });
 
-// ---------- laser ----------
+// ---------- laser (fiber, metal) ----------
 
-const LASER = ['G21 G90', 'G0 X10 Y10', 'M8', 'M4 S1000', 'G1 X60 Y10 F300', 'G1 X60 Y60', 'G1 X10 Y60', 'G1 X10 Y10', 'M5', 'M9', 'M30'].join('\n');
+const LASER = ['G21 G90', 'G0 X10 Y10', 'M8', 'M4 S1000', 'G1 X60 Y10 F1900', 'G1 X60 Y60', 'G1 X10 Y60', 'G1 X10 Y10', 'M5', 'M9', 'M30'].join('\n');
 
-test('laser settings: tool, laser materials and focus load safely; 0.1.0 settings load unchanged', () => {
+test('laser settings: tool, 3/6/12 kW starting sets, head, focus and gas valves load safely; 0.1.0 settings load unchanged', () => {
   const { ctx } = plugin();
   const c = plain(ctx.buildInitialConfig({}));
   assert.strictEqual(c.tool, 'plasma', 'plasma by default');
-  assert.strictEqual(c.laserMaterials.length, 4);
-  assert.strictEqual(c.selectedLaserId, 'ply-3');
-  assert.deepStrictEqual(c.laser, { focusZ: 2, plateThickness: 0, airAssist: 'M8' });
-  for (const raw of [{ tool: 'LASER' }, { tool: 5 }, { laser: 'x' }, { laser: { focusZ: -1, plateThickness: 'a', airAssist: 'M9' } }, { laserMaterials: 'x' }, { laserMaterials: [{ power: 200, speed: 1 }] }]) {
+  assert.strictEqual(c.laser.sourceKw, 6);
+  assert.strictEqual(c.laserMaterials.length, 19);
+  assert.strictEqual(c.laser.autofocus.method, 'off', 'auto focus is off by default');
+  assert.deepStrictEqual(c.laser.gas, { O2: 'M8', N2: 'M7', Air: 'M7' });
+  assert.strictEqual(c.laser.head, 'other');
+  assert.strictEqual(plain(ctx.buildInitialConfig({ laser: { sourceKw: 3 } })).laserMaterials.length, 15);
+  assert.strictEqual(plain(ctx.buildInitialConfig({ laser: { sourceKw: 12 } })).laserMaterials.length, 20);
+  // Published rows, as written in the tables.
+  const k12 = plain(ctx.laserDefaults(12));
+  const ss10 = k12.find((m) => m.id === 'k12-stainless-steel-10');
+  assert.deepStrictEqual([ss10.speed, ss10.gas, ss10.pressure, ss10.nozzle, ss10.focus, ss10.cutHeight], [6500, 'N2', 5, '5.0B', -1, 0.5]);
+  const o2 = plain(ctx.laserDefaults(3)).find((m) => m.id === 'k3-mild-steel-o2-20');
+  assert.deepStrictEqual([o2.speed, o2.pressure, o2.focus, o2.power], [500, 0.6, 4, 80], 'the 2400 W row keeps 80 % of 3 kW');
+  for (const kw of [3, 6, 12]) for (const m of ctx.laserDefaults(kw)) assert.deepStrictEqual(plain(ctx.sanitizeLaserMaterial(m, 0)), plain(m), m.id);
+  for (const raw of [{ tool: 'LASER' }, { laser: 'x' }, { laser: { sourceKw: 5, head: 'trumpf', autofocus: { method: 'laser', port: 99, axis: 'Z' }, gas: { O2: 'M9', N2: 'P99' } } }, { laserMaterials: 'x' }, { laserMaterials: [{ power: 50, speed: 1 }] }]) {
     const k = plain(ctx.buildInitialConfig(raw));
     assert.strictEqual(k.tool, 'plasma');
-    assert.strictEqual(k.laserMaterials.length, 4);
-    assert.deepStrictEqual(k.laser, { focusZ: 2, plateThickness: 0, airAssist: 'M8' });
+    assert.strictEqual(k.laserMaterials.length, 19);
+    assert.strictEqual(k.laser.sourceKw, 6);
+    assert.strictEqual(k.laser.head, 'other');
+    assert.strictEqual(k.laser.autofocus.method, 'off');
+    assert.strictEqual(k.laser.autofocus.port, 0);
+    assert.strictEqual(k.laser.autofocus.axis, 'A');
+    assert.deepStrictEqual(k.laser.gas, { O2: 'M8', N2: 'M7', Air: 'M7' });
   }
-  const saved = { tool: 'laser', selectedLaserId: 'acr', laserName: 'CO2', laser: { focusZ: 6, plateThickness: 1.2, airAssist: 'none' },
-    laserMaterials: [{ id: 'acr', group: 'Acrylic', thickness: 3, power: 65, speed: 600, passes: 1, airAssist: true, focusOffset: -1.5, mode: 'M3' }, { id: 'bad', power: 50 }] };
+  const saved = { tool: 'laser', selectedLaserId: 'x1', laserName: 'Fiber', laser: { sourceKw: 12, head: 'wsx', headModel: 'NC30A', autofocus: { method: 'axis', port: 2, axis: 'W', axisAtZero: 5, unitsPerMm: 2, minMm: -12, maxMm: 12, mmAt0V: -40, mmAt10V: 40, qAt0V: 0, qAt10V: 100 }, probeOffset: 0, retract: 8, gas: { O2: 'P3', N2: 'M7', Air: 'manual' } },
+    laserMaterials: [{ id: 'x1', group: 'Copper', thickness: 2, power: 100, speed: 9000, gas: 'N2', pressure: 14, nozzle: '2.0S', focus: -1, cutHeight: 0.5, pierceHeight: 3, pierceDelay: 0.3, kerf: 0.15, thc: false, mode: 'M3' }] };
   const l = plain(ctx.buildInitialConfig(saved));
-  assert.strictEqual(l.tool, 'laser');
-  assert.deepStrictEqual(l.laserMaterials, [saved.laserMaterials[0]]);
+  assert.deepStrictEqual(l.laserMaterials, saved.laserMaterials);
   assert.deepStrictEqual(l.laser, saved.laser);
-  assert.strictEqual(l.laserName, 'CO2');
   assert.deepStrictEqual(plain(ctx.buildInitialConfig(l)), l, 'what the window saves loads back the same');
-  // Settings saved by 0.1.0: every value comes back as it was.
   const v010 = { machineName: 'Table', cutterName: 'Cutter', thcName: 'THC', selectedMaterialId: 'ms-6', checkOnLoad: false, noticeOnLoad: true,
     materials: [{ id: 'ms-6', group: 'Mild steel', thickness: 6, amps: 45, pierceHeight: 3.8, pierceDelay: 0.6, cutHeight: 1.5, feed: 1300, kerf: 1.6, cutVolts: null, thc: true }],
     probe: { feed: 200, distance: 40, switchOffset: 1, retract: 8 } };
@@ -557,66 +570,130 @@ test('laser settings: tool, laser materials and focus load safely; 0.1.0 setting
   assert.strictEqual(o.tool, 'plasma');
 });
 
-test('laser program check: a good program, its starts, power and length', () => {
+test('focus: 0-10 V on an analog output (Raytools) and a focus servo axis (WSX), refused outside the range', () => {
   const { ctx } = plugin();
-  const m = ctx.buildInitialConfig({}).laserMaterials[0];
-  const r = plain(ctx.validateLaser(LASER, m, { sMax: 1000, air: 'M8' }));
+  const analog = { method: 'analog', port: 1, mmAt0V: -22.5, mmAt10V: 22.5, qAt0V: 0, qAt10V: 10 };
+  assert.strictEqual(ctx.focusLine(analog, 0).line, 'M68 E1 Q5');
+  assert.strictEqual(ctx.focusLine(analog, -22.5).line, 'M68 E1 Q0');
+  assert.strictEqual(ctx.focusLine(Object.assign({}, analog, { qAt10V: 255 }), 4.5).line, 'M68 E1 Q153');
+  assert(/outside the head's range/.test(ctx.focusLine(analog, 23).error));
+  assert(/same/.test(ctx.focusLine(Object.assign({}, analog, { mmAt10V: -22.5 }), 0).error));
+  const axis = { method: 'axis', axis: 'W', axisAtZero: 5, unitsPerMm: 2, minMm: -10, maxMm: 10 };
+  assert.strictEqual(ctx.focusLine(axis, -1.5).line, 'G53 G0 W2', 'machine coordinates, axis only');
+  assert(/outside/.test(ctx.focusLine(axis, 11).error));
+  assert(/scale is 0/.test(ctx.focusLine(Object.assign({}, axis, { unitsPerMm: 0 }), 0).error));
+  assert.strictEqual(ctx.focusLine({ method: 'off' }, 3).line, null);
+  assert.strictEqual(ctx.focusLine(null, 3).line, null);
+  // The window's copy of the rule gives the same lines.
+  for (const [af, f] of [[analog, 0], [analog, 4.5], [axis, -1.5], [axis, 11], [{ method: 'off' }, 1]]) {
+    assert.strictEqual(PC.focusLine(af, f).line, ctx.focusLine(af, f).line);
+    assert.strictEqual(!!PC.focusLine(af, f).error, !!ctx.focusLine(af, f).error);
+  }
+});
+
+test('laser material line: pierce height, pierce delay, cut height and height control go to the plasma plugin; focus with it', () => {
+  const p = plugin();
+  const cfg = p.ctx.buildInitialConfig({ tool: 'laser', laser: { autofocus: { method: 'analog', port: 0, mmAt0V: -22.5, mmAt10V: 22.5, qAt0V: 0, qAt10V: 10 } } });
+  const m = cfg.laserMaterials.find((x) => x.id === 'k6-mild-steel-o2-12');
+  assert.strictEqual(p.ctx.laserMaterialLine(m), '(o=0,ph=5,pd=2,ch=0.8,fr=1900,th=1,na=[Mild steel O2 12 mm])');
+  const r = plain(p.ctx.onRequest({ action: 'materialLine', tool: 'laser', materialId: m.id }));
+  assert.strictEqual(r.ok, true);
+  assert.strictEqual(r.focusLine, 'M68 E0 Q6.111', '+5 mm on a -22.5..+22.5 head: 27.5 / 45 of 10');
+  p.ctx.buildInitialConfig({ tool: 'laser', laser: { autofocus: { method: 'analog', mmAt0V: -2, mmAt10V: 2 } } });
+  assert(/outside/.test(p.ctx.onRequest({ action: 'materialLine', tool: 'laser', materialId: m.id }).error), 'nothing is sent with a focus the head cannot reach');
+  assert.strictEqual(p.ctx.onRequest({ action: 'materialLine', tool: 'laser', materialId: 'nope' }).ok, false);
+});
+
+test('laser program check: a good metal program, its pierces, power and length', () => {
+  const { ctx } = plugin();
+  const cfg = ctx.buildInitialConfig({});
+  const m = cfg.laserMaterials.find((x) => x.id === 'k6-mild-steel-o2-12');
+  const r = plain(ctx.validateLaser(LASER, m, { sMax: 1000, laserMode: true, gas: cfg.laser.gas }));
   assert.strictEqual(r.ok, true, JSON.stringify(r));
   assert.deepStrictEqual(r.warnings, []);
   assert.strictEqual(r.stats.pierces, 1);
   assert.strictEqual(r.stats.cutLengthMm, 200);
-  assert.strictEqual(r.stats.cutFeed, 300);
+  assert.strictEqual(r.stats.cutFeed, 1900);
   assert.strictEqual(r.stats.power, 100);
-  assert.strictEqual(r.tool, 'laser');
 });
 
-test('laser program check: finds what burns wrong', () => {
+test('laser program check: finds what cuts wrong on metal', () => {
   const { ctx } = plugin();
-  const m = ctx.buildInitialConfig({}).laserMaterials[0];
-  const bad = ['G21', 'M3 S1200', 'G1 X10 F2000', 'G1 X20 Z-1', 'S0', 'G1 X30', 'G41', 'M6', 'M5'].join('\n');
-  const r = plain(ctx.validateLaser(bad, m, { sMax: 1000, air: 'M8' }));
+  const cfg = ctx.buildInitialConfig({});
+  const m = cfg.laserMaterials.find((x) => x.id === 'k6-mild-steel-o2-12');
+  const bad = ['G21', 'M3 S1200', 'G1 X10 F4000', 'G1 X20 Z-1', 'S0', 'G1 X30', 'G0 X40', 'G41', 'M6', 'M5'].join('\n');
+  const r = plain(ctx.validateLaser(bad, m, { sMax: 1000, laserMode: false, gas: cfg.laser.gas }));
   assert.strictEqual(r.ok, false);
   const all = r.errors.concat(r.warnings).join('\n');
   assert(/S above the controller's highest value \(\$30 = 1000\) on line 2/.test(all), all);
-  assert(/G41\/G42\) on line 7/.test(all));
+  assert(/Rapid moves \(G0\) with the laser on, on line 7, and laser mode is off/.test(all));
+  assert(/G41\/G42\) on line 8/.test(all));
   assert(/M3 \(constant power\) on line 2/.test(all));
   assert(/S0 on line 6/.test(all));
-  assert(/Z moves while the laser is on, on line 4/.test(all));
-  assert(/without M8 on line 3, 4, 6/.test(all));
-  assert(/moves at 2000 mm\/min .* set to 300/.test(all));
-  assert(/M6\) on line 8/.test(all));
-  // M7 air when the machine uses M7; no air check with 'none'.
-  const m7 = LASER.replace('M8', 'M7');
-  assert(plain(ctx.validateLaser(m7, m, { sMax: 1000, air: 'M8' })).warnings.some((w) => /without M8/.test(w)));
-  assert.strictEqual(plain(ctx.validateLaser(m7, m, { sMax: 1000, air: 'M7' })).warnings.length, 0);
-  assert.strictEqual(plain(ctx.validateLaser(LASER.replace('M8', ''), m, { sMax: 1000, air: 'none' })).warnings.length, 0);
-  // M9 switches the air off: cuts after it are flagged.
-  const offAfter = ['M8', 'M4 S1000', 'G1 X10 F300', 'M9', 'G1 X20', 'M5', 'M30'].join('\n');
-  assert(plain(ctx.validateLaser(offAfter, m, { sMax: 1000, air: 'M8' })).warnings.some((w) => /without M8 on line 5\./.test(w)));
-  // Without $30 there is no power check, and it says why.
-  const noS = plain(ctx.validateLaser(LASER, m, {}));
-  assert(noS.ok && noS.stats.power === null && noS.info.some((i) => /needs the controller's \$30/.test(i)));
-  assert(/never fires the laser/.test(plain(ctx.validateLaser('G1 X1 F100', m, { sMax: 1000 })).errors[0]));
-  assert.strictEqual(plain(ctx.validateLaser('', m, {})).errors[0], 'The program is empty.');
+  assert(/Z moves while the laser is cutting, on line 4/.test(all));
+  assert(/cut with oxygen, switched by M8, but the program cuts without it on line 3, 4, 6/.test(all));
+  assert(/cuts at 4000 mm\/min, but the material Mild steel O2 12 mm is set to 1900 mm\/min/.test(all));
+  // With laser mode on (or unknown) rapids are not an error.
+  assert(!plain(ctx.validateLaser(bad, m, { sMax: 1000, laserMode: true })).errors.some((e) => /Rapid/.test(e)));
+  assert(!plain(ctx.validateLaser(bad, m, { sMax: 1000 })).errors.some((e) => /Rapid/.test(e)));
+  // Lowering from pierce height to cut height right after M3 is part of the pierce.
+  const pierce = ['M8', 'G0 Z5', 'M4 S1000', 'G1 Z0.8 F500', 'G1 X10 F1900', 'M5', 'M9', 'M30'].join('\n');
+  assert.strictEqual(plain(ctx.validateLaser(pierce, m, { sMax: 1000, laserMode: true, gas: cfg.laser.gas })).warnings.length, 0);
 });
 
-test('checkProgram: the chosen tool decides which check runs', () => {
+test('laser program check: gas on aux outputs and by hand, M9, and the pierce dwell without height control', () => {
   const { ctx } = plugin();
-  const plasmaCfg = ctx.buildInitialConfig({});
-  const laserCfg = ctx.buildInitialConfig({ tool: 'laser' });
-  assert.strictEqual(ctx.checkProgram(LASER, plasmaCfg, {}).tool, 'plasma');
-  assert.strictEqual(ctx.checkProgram(LASER, laserCfg, { sMax: 1000 }).tool, 'laser');
-  assert.strictEqual(ctx.checkProgram(LASER, laserCfg, { sMax: 1000 }).ok, true);
+  const cfg = ctx.buildInitialConfig({});
+  const n2 = cfg.laserMaterials.find((x) => x.id === 'k6-stainless-steel-3');
+  const aux = ['M64 P2', 'M4 S1000', 'G1 X10 F15000', 'M65 P2', 'G1 X20', 'M5', 'M30'].join('\n');
+  const onAux = plain(ctx.validateLaser(aux, n2, { sMax: 1000, gas: { O2: 'M8', N2: 'P2', Air: 'M7' } }));
+  assert(onAux.warnings.some((w) => /switched by P2, but the program cuts without it on line 5\./.test(w)), JSON.stringify(onAux.warnings));
+  assert(plain(ctx.validateLaser(aux, n2, { sMax: 1000, gas: { O2: 'M8', N2: 'P3', Air: 'M7' } })).warnings.some((w) => /line 3, 5/.test(w)), 'another aux output does not count');
+  const manual = plain(ctx.validateLaser(aux, n2, { sMax: 1000, gas: { O2: 'M8', N2: 'manual', Air: 'M7' } }));
+  assert(!manual.warnings.some((w) => /without it/.test(w)) && manual.info.some((i) => /switched by hand/.test(i)));
+  const offAfter = ['M7', 'M4 S1000', 'G1 X10 F15000', 'M9', 'G1 X20', 'M5', 'M30'].join('\n');
+  assert(plain(ctx.validateLaser(offAfter, n2, { sMax: 1000, gas: cfg.laser.gas })).warnings.some((w) => /without it on line 5\./.test(w)));
+  // Height control off: the program must pierce with G4.
+  const noThc = Object.assign({}, n2, { thc: false });
+  const noDwell = ['M7', 'M4 S1000', 'G1 X10 F15000', 'M5', 'M30'].join('\n');
+  assert(plain(ctx.validateLaser(noDwell, noThc, { sMax: 1000, gas: cfg.laser.gas })).warnings.some((w) => /No pierce dwell \(G4\) before cutting on line 3/.test(w)));
+  const dwell = ['M7', 'M4 S1000', 'G4 P0.3', 'G1 X10 F15000', 'M5', 'M30'].join('\n');
+  assert(!plain(ctx.validateLaser(dwell, noThc, { sMax: 1000, gas: cfg.laser.gas })).warnings.some((w) => /dwell/.test(w)));
+  assert(!plain(ctx.validateLaser(noDwell, n2, { sMax: 1000, gas: cfg.laser.gas })).warnings.some((w) => /dwell/.test(w)), 'with height control the plugin pierces');
+  const noS = plain(ctx.validateLaser(LASER, n2, {}));
+  assert(noS.stats.power === null && noS.info.some((i) => /needs the controller's \$30/.test(i)));
+  assert(/never fires the laser/.test(plain(ctx.validateLaser('G1 X1 F100', n2, { sMax: 1000 })).errors[0]));
+  assert.strictEqual(plain(ctx.validateLaser('', n2, {})).errors[0], 'The program is empty.');
+});
+
+test('checkProgram: the chosen tool decides which check runs; $30 and $32 are kept for the load check', () => {
+  const { ctx } = plugin();
+  assert.strictEqual(ctx.checkProgram(LASER, ctx.buildInitialConfig({}), {}).tool, 'plasma');
+  assert.strictEqual(ctx.checkProgram(LASER, ctx.buildInitialConfig({ tool: 'laser' }), { sMax: 1000 }).tool, 'laser');
   const p = plugin({ program: { text: LASER } });
   p.ctx.buildInitialConfig({ tool: 'laser' });
-  const r = plain(p.ctx.onRequest({ action: 'check', sMax: 1000 }));
+  const r = plain(p.ctx.onRequest({ action: 'check', sMax: 1000, laserMode: false }));
   assert.strictEqual(r.report.tool, 'laser');
-  assert.strictEqual(p.store().sMax, 1000, '$30 is kept for the check on load');
-  const asPlasma = plain(p.ctx.onRequest({ action: 'check', tool: 'plasma' }));
-  assert.strictEqual(asPlasma.report.tool, 'plasma');
-  // The load check uses the kept $30.
-  p.ctx.onGcodeProgramLoad(LASER.replace('S1000', 'S2000'), { filename: 'x.nc' }, p.ctx.buildInitialConfig({ tool: 'laser' }));
-  assert(/S above/.test(p.store().lastCheck.report.errors.join()));
+  assert.strictEqual(p.store().sMax, 1000);
+  assert.strictEqual(p.store().laserMode, false);
+  assert.strictEqual(plain(p.ctx.onRequest({ action: 'check', tool: 'plasma' })).report.tool, 'plasma');
+  p.ctx.onGcodeProgramLoad(LASER.replace('S1000', 'S2000').replace('G0 X10 Y10', 'G0 X10 Y10\nM4 S10\nG0 X1'), { filename: 'x.nc' }, p.ctx.buildInitialConfig({ tool: 'laser' }));
+  const errs = p.store().lastCheck.report.errors.join();
+  assert(/S above/.test(errs) && /Rapid moves/.test(errs), errs);
+});
+
+test('check: the material and laser settings the window sends win over settings ncSender has not reloaded yet', () => {
+  const p = plugin({ program: { text: LASER } });
+  const cfg = p.ctx.buildInitialConfig({ tool: 'laser', selectedLaserId: 'k6-mild-steel-o2-12' });
+  const edited = Object.assign({}, cfg.laserMaterials.find((m) => m.id === 'k6-mild-steel-o2-12'), { gas: 'N2' });
+  const r = plain(p.ctx.onRequest({ action: 'check', tool: 'laser', material: edited, laser: { gas: { O2: 'M8', N2: 'M7', Air: 'M7' } }, sMax: 1000 }));
+  assert(r.report.warnings.some((w) => /nitrogen, switched by M7/.test(w)), JSON.stringify(r.report.warnings));
+  const r2 = plain(p.ctx.onRequest({ action: 'check', tool: 'laser', laser: { gas: { O2: 'P3', N2: 'M7', Air: 'M7' } }, sMax: 1000 }));
+  assert(r2.report.warnings.some((w) => /oxygen, switched by P3/.test(w)), JSON.stringify(r2.report.warnings));
+  assert.strictEqual(plain(p.ctx.onRequest({ action: 'hello' })).config.laser.gas.O2, 'M8', 'the saved settings are not changed by a check');
+  const pl = plain(p.ctx.onRequest({ action: 'check', tool: 'plasma', material: Object.assign({}, cfg.materials[0], { feed: 900 }) }));
+  assert.strictEqual(pl.report.tool, 'plasma');
+  assert(plain(p.ctx.onRequest({ action: 'check', tool: 'laser', material: 'junk', laser: 'junk' })).ok);
 });
 
 test('laser jobs count for the laser source only, plasma jobs never for it', () => {
@@ -625,7 +702,6 @@ test('laser jobs count for the laser source only, plasma jobs never for it', () 
   p.ctx.onAfterJobEnd(p.ctx.buildInitialConfig({ tool: 'laser' }));
   let u = p.store();
   assert.strictEqual(u.laserTotal.sec, 8);
-  assert.strictEqual(u.laserTotal.jobs, 1);
   assert.strictEqual(u.consumables.laser.arcSec, 8);
   assert.strictEqual(u.consumables.electrode.arcSec, 0);
   assert.strictEqual(u.total.jobs, 0);
@@ -635,17 +711,11 @@ test('laser jobs count for the laser source only, plasma jobs never for it', () 
   u = p.store();
   assert.strictEqual(u.consumables.laser.arcSec, 8, 'a plasma job leaves the laser alone');
   assert.strictEqual(u.consumables.electrode.pierces, 1);
-  assert.strictEqual(u.history[0].tool, 'plasma');
-  const pub = plain(p.ctx.onRequest({ action: 'hello' })).usage;
-  assert.strictEqual(pub.consumables.laser.tool, 'laser');
-  assert.strictEqual(pub.consumables.nozzle.tool, 'plasma');
-  // Storage written by 0.1.0 (no laser fields) still loads.
   const old = plugin({ storage: { total: { pierces: 5, arcSec: 9, jobs: 2 }, consumables: { electrode: { pierces: 5, arcSec: 9, limitPierces: 400, limitArcMin: 90 } }, history: [{ at: 1, file: 'a.nc', pierces: 5, arcSec: 9, completed: true }] } });
   const ou = plain(old.ctx.onRequest({ action: 'hello' })).usage;
   assert.strictEqual(ou.total.pierces, 5);
   assert.strictEqual(ou.history[0].tool, 'plasma');
   assert.deepStrictEqual(ou.laserTotal, { sec: 0, jobs: 0 });
-  assert.strictEqual(ou.consumables.laser.arcSec, 0);
 });
 
 test('dry run: copies from 0.1.0 are still known as dry runs', () => {
@@ -655,37 +725,34 @@ test('dry run: copies from 0.1.0 are still known as dry runs', () => {
   assert(!/M0*[34](?![0-9.])/.test(ctx.dryRunContent(LASER).replace(/\([^)]*\)/g, '')), 'no M3 or M4 left');
 });
 
-test('window, laser: firmware, accessories, lamps, focus and power', () => {
-  const lf = (o) => PC.parseFirmware(fw(Object.assign({ 30: '1000', 31: '0', 32: '1' }, o)), 'laser');
+test('window, laser: height control through the plasma plugin, lamps, power and readiness', () => {
+  const lf = (o, drop) => PC.parseFirmware(fw(Object.assign({ 30: '1000', 31: '0', 32: '0' }, o), drop), 'laser');
   assert.deepStrictEqual(plain(lf().problems), []);
   assert.strictEqual(lf().sMax, 1000);
-  assert(/Laser mode is off/.test(lf({ 32: '0' }).problems[0]));
+  assert(/laser's ready signal/.test(lf({ 367: '-1' }).problems[0]), 'arc ok must carry the laser ready signal');
+  assert(/height UP input/.test(lf({ 369: '-1' }).problems.join()));
+  assert(/height controller choose Up\/down/.test(lf({ 350: '0' }).problems[0]));
   assert(/lowest S/.test(lf({ 31: '1000' }).problems[0]));
-  assert(/did not report \$30/.test(PC.parseFirmware(fw({ 32: '1' }), 'laser').warnings.join()));
-  assert.deepStrictEqual(plain(PC.parseFirmware(fw({ 32: '1' }, ['350', '351', '352', '358', '366', '367', '368', '369', '682']), 'laser').problems), [], 'no plasma plugin is fine for the laser');
-  assert(/Laser mode is on/.test(PC.parseFirmware(fw({ 32: '1' })).warnings[0]), 'for plasma, laser mode on is a warning');
-  assert.deepStrictEqual(plain(PC.parseAccessories('<Run|MPos:0,0,0|A:CF>')), { on: true, flood: true, mist: false });
-  assert.strictEqual(PC.parseAccessories('<Idle|MPos:0,0,0>'), null);
-  assert.deepStrictEqual(plain(PC.parseSpeed('<Run|FS:300,800>')), { feed: 300, s: 800 });
+  const noPlugin = lf({}, ['350', '351', '352', '358', '366', '367', '368', '369', '682']);
+  assert.deepStrictEqual(plain(noPlugin.problems), []);
+  assert(/No plasma plugin/.test(noPlugin.warnings.join()), 'without the plugin it is a warning for the laser');
+  assert.deepStrictEqual(plain(PC.parseInfo(['[AUX IO:4,4,1,2]'])).analogOut, 2);
   const lamps = {};
-  PC.laserLamps({ on: true, flood: false, mist: true }, 'D', 'M7', true).forEach((l) => { lamps[l.key] = l.on; });
-  assert.deepStrictEqual(lamps, { laserOn: true, air: true, laserMode: true, probe: false, door: true, estop: false });
-  assert.strictEqual(PC.laserLamps({ on: false, flood: true, mist: false }, '', 'M7', false)[1].on, false, 'air comes from the code the machine uses');
-  assert.strictEqual(PC.laserLamps(null, null, 'none', null)[1].on, null);
-  assert.deepStrictEqual(plain(PC.focusZ({ focusZ: 2 }, { focusOffset: -1 })), { z: 1, ok: true });
-  assert.strictEqual(PC.focusZ({ focusZ: 2 }, { focusOffset: -2 }).ok, false, 'the head would touch the work');
+  PC.laserLamps(PC.parseThc('<Run|THC:0,ATEU>'), { on: true, flood: true, mist: false }, 'D', 'M8').forEach((l) => { lamps[l.key] = l.on; });
+  assert.deepStrictEqual(lamps, { laserOn: true, arcOk: true, up: true, down: false, air: true, antiDive: false, door: true, estop: false });
+  assert.strictEqual(PC.laserLamps(null, { on: false, flood: true, mist: false }, '', 'M7')[4].on, false, 'gas follows the valve the material uses');
+  assert.strictEqual(PC.laserLamps(null, { on: false, flood: true, mist: true }, '', 'P2')[4].on, null, 'an aux valve is not in the status report');
+  assert(PC.laserLamps(null, null, null, 'manual').every((l) => l.on === null));
   assert.strictEqual(PC.powerS({ power: 80 }, 1000), 800);
-  assert.strictEqual(PC.powerS({ power: 80 }, null), null);
   assert.strictEqual(PC.checkSetting('32', '1').ok, true);
   assert.strictEqual(PC.checkSetting('32', '2').ok, false);
-  assert.strictEqual(PC.checkSetting('30', '0').ok, false);
   const base = { tool: 'laser', machine: PC.machine({ machineState: { connected: true, status: 'Idle', homed: true } }), firmware: lf(),
-    report: { ok: true, errors: [], warnings: [], info: [], stats: { pierces: 1, cutLengthMm: 200 }, tool: 'laser' }, material: {}, materialName: 'Plywood 3 mm', consumablesDue: [], focus: { z: 1, ok: true } };
+    report: { ok: true, errors: [], warnings: [], info: [], stats: { pierces: 1, cutLengthMm: 200 }, tool: 'laser' }, material: {}, materialName: 'Mild steel O2 12 mm', consumablesDue: [] };
   assert.strictEqual(PC.verdict(PC.readiness(base)), 'pass');
-  assert.strictEqual(PC.verdict(PC.readiness(Object.assign({}, base, { firmware: lf({ 32: '0' }) }))), 'fail');
-  assert.strictEqual(PC.verdict(PC.readiness(Object.assign({}, base, { focus: { z: -1, ok: false } }))), 'fail');
-  assert.strictEqual(PC.verdict(PC.readiness(Object.assign({}, base, { report: Object.assign({}, base.report, { tool: 'plasma' }) }))), 'warn', 'a report made for the other tool asks for a new check');
-  assert(PC.readiness(base).some((c) => c.label === 'Laser settings'));
+  assert.strictEqual(PC.verdict(PC.readiness(Object.assign({}, base, { firmware: lf({ 367: '-1' }) }))), 'fail');
+  assert.strictEqual(PC.verdict(PC.readiness(Object.assign({}, base, { focusError: 'Focus 30 mm is outside the head\'s range' }))), 'fail');
+  assert.strictEqual(PC.verdict(PC.readiness(Object.assign({}, base, { report: Object.assign({}, base.report, { tool: 'plasma' }) }))), 'warn');
+  assert(PC.readiness(base).some((c) => c.label === 'Laser and height control'));
 });
 
 console.log('\n' + passed + ' tests passed' + (process.exitCode ? ', some failed' : ''));

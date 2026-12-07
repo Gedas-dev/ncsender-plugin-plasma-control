@@ -2,7 +2,7 @@
   "id": "com.gedasdev.plasmacontrol",
   "name": "Plasma & Laser Control",
   "author": "Gedas-dev",
-  "description": "Runs a CNC plasma table or a laser with grblHAL: plasma and laser material libraries, sending the plasma material to grblHAL's plasma plugin, surface probing and laser focus, dry run, program checks for each tool, plasma and laser settings, live THC and laser diagnostics, consumables and laser hours.",
+  "description": "Runs a CNC plasma table or a 3 to 12 kW fiber laser cutting metal with grblHAL: plasma and laser material libraries, sending the material to grblHAL's plasma plugin, Raytools and WSX auto focus, assist gas valves, surface probing, dry run, program checks for each tool, controller settings, live diagnostics, consumables and laser hours.",
   "category": "utility",
   "version": "0.2.0",
   "iconUrl": "https://raw.githubusercontent.com/Gedas-dev/ncsender-plugin-plasma-control/main/plugin/icon.png",
