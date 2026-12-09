@@ -71,6 +71,10 @@ Case("ordinary program at the line limit", Program("mix", 40000), 10000, "laser"
 Case("long arc lines at the line limit", Program("arcs", 40000), 10000, "laser");
 Case("short lines at the line limit", Program("short", 40000), 10000, "laser");
 Case("a million short lines (not read, and quickly)", Program("short", 1000000), 300, "laser");
+// Written by tests/cam.test.cjs: 2,000 holes with arc leads, micro-joints and cooling points.
+var made = Path.Combine(root, "tests", "jint", "made-program.nc");
+if (File.Exists(made)) Case("a program made on the Program page (2,000 holes)", File.ReadAllText(made), 10000, "laser");
+else { Console.WriteLine("FAIL made-program.nc is missing: run node tests/cam.test.cjs first"); failed++; }
 Console.WriteLine(failed == 0 ? "\nall Jint checks passed" : $"\n{failed} Jint checks failed");
 return failed == 0 ? 0 : 1;
 

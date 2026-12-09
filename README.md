@@ -2,13 +2,13 @@
 
 ### Plasma & Laser Control for ncSender
 
-**Version 0.2.0** · [Download the latest release](https://github.com/Gedas-dev/ncsender-plugin-plasma-control/releases/latest)
+**Version 0.3.0** · [Download the latest release](https://github.com/Gedas-dev/ncsender-plugin-plasma-control/releases/latest)
 
 An [ncSender](https://github.com/siganberg/ncSender) plugin for running a CNC **plasma table** or a **fiber laser cutting metal** (3 kW to 12 kW) with **grblHAL**. Both use grblHAL's **plasma plugin** for pierce height, pierce delay, cut height and height control: a plasma THC, or the fiber laser's capacitive height controller, gives UP and DOWN signals. It works with any grblHAL board; it is not tied to one board, cutter, THC, laser source or cutting head. Raytools and WSX cutting heads are supported for auto focus.
 
-A **Plasma / Laser** switch at the top of the window chooses the tool. Every page then shows that tool's materials, checks, settings, lamps and counters.
+A **Laser / Plasma** switch at the top of the window chooses the tool; a new install opens on the laser. Every page then shows that tool's materials, checks, settings, lamps and counters. For the laser, the **Program** page makes the cutting program from a DXF drawing, with the layer settings Raytools' 2DCutAhead uses: pierce steps, slow start and stop, laser-on delay, extra blow, lead-ins, kerf, micro-joints and cooling points.
 
-![The Plasma & Laser Control window: the Laser switch is chosen with 12 mm mild steel on oxygen, Prepare laser cut lists the pierce, cut height, nozzle, focus and gas and sends the material to the controller. The Diagnostics page shows Laser ON, Laser ready and Height UP live, then the laser material library, the fiber laser and cutting head settings on the Devices page, the Controller page and the switch back to plasma.](docs/window.gif)
+![The Plasma & Laser Control window on the laser: on the Program page a DXF drawing of a bracket is opened, the marking layer left out, arc lead-ins, micro-joints and cooling points set, the preview shows cuts, leads, rapid moves and pierces, and Load into ncSender loads the program. On the Cut page the layer settings get a slow start and two pierce steps, then Prepare laser cut, the live laser lamps on the Diagnostics page, the gas pressure valve on the Devices page, and the switch to plasma.](docs/window.gif)
 
 Real-time torch height control and the safety interlocks (arc ok, breakaway, emergency stop, door) stay in the firmware and the hardware. They never wait on ncSender. This plugin sets them up, shows what they are doing, and gets each cut ready.
 
@@ -53,7 +53,23 @@ Version 0.1.0 was called Plasma Control. The plugin's id is unchanged, so it upd
 - **Laser settings on the controller:** the plasma plugin's settings for the height controller, plus laser mode ($32), highest S ($30) and lowest S ($31), changed only when you press Write and the machine is idle.
 - **Laser diagnostics:** Laser ON, Laser ready (the arc ok input), Height UP, Height DOWN, assist gas (for M8 or M7), anti-dive, door or guard, and emergency stop.
 - **Laser hours:** laser-on time since the laser source was replaced, with a limit you set, kept apart from the plasma electrode and nozzle.
+- **Layer settings, as in Raytools 2DCutAhead** (under the laser material on the Cut page): pierce power, up to three **pierce steps** (each with its own height, time, power and, optionally, gas pressure and focus), **laser-on delay**, **extra blow** (gas before the first pierce), **slow start** and **slow stop** (length and share of the speed), and the pulse frequency and duty to set on the laser source. All are off until you set them. Programs made on the Program page use them all; programs from elsewhere get only the pierce height, pierce delay and cut height, through the plasma plugin.
 - **Probe surface** and **dry run** work for the laser too.
+
+#### Making laser programs from a DXF drawing (Program page)
+
+- **Open a DXF** (or drop it on the page). Lines, arcs, circles, polylines with arcs, ellipses, splines and blocks are cut; text and hatches are not, and the page says so. Units come from the drawing, or choose millimetres or inches. Untick layers you do not want cut, such as a marking layer.
+- **Parts and holes are found by themselves:** closed outlines are parts, outlines inside them are holes, and a part inside a hole (a washer in a cut-out) is a part again.
+- **Kerf compensation** from the material's kerf: parts grow and holes shrink by half the kerf, with rounded outside corners and sharp inside corners.
+- **Order:** holes before their part, a part inside a hole before that hole (its slug would drop with the part on it), open lines first. Nearest part next, or row by row.
+- **Lead-in** (straight, arc or none) on the scrap side, shortened to fit small holes. **Lead-out**, **overcut**, or a negative overcut that leaves a small tab.
+- **Micro-joints** (beam-off gaps that hold the part in the sheet), outside contours only unless you ask for holes too. **Cooling points** at corners sharper than an angle you set. Holes smaller than a size you set can be skipped.
+- **Copies** of the drawing in a grid with a gap.
+- **Pierce and height control:** with grblHAL's plasma plugin the program sends the material line and the plugin pierces and runs the height control (the program uses M3 throughout). Without it, the program pierces with G4 dwells at the pierce height and sets the cut height above Z0 itself.
+- **Auto focus and gas pressure** are set before each pierce when they are set up on the Devices page: focus with M68 (Raytools) or the focus axis (WSX, moved with G1 while the beam is on so it is not blanked), pressure with M68 on a proportional valve. A focus or pressure outside the range you set makes no program.
+- **Preview** of the cut, leads, rapid moves, pierces, micro-joints and cooling points, with the number of pierces, cut length and laser time.
+- **Load into ncSender** saves the program in ncSender's files and loads it; it is refused while a job runs. **Download G-code** saves it instead. **Loading never fires the laser and never moves the machine.** The program is then checked like any other.
+- Arcs are written as G2/G3; ellipses and splines as short lines within 0.01 mm.
 
 #### Before you start
 
@@ -84,6 +100,7 @@ What the controller needs for a fiber laser:
 - **$30 set to the S that means full power** (often 1000 or 255), and programs written for that range.
 - **Laser mode** ($32): with it on, grblHAL switches the laser off during rapid moves. With it off, the program must switch the laser off (M5) before each rapid move; the program check looks for that.
 - **Assist gas valves** on M8 (flood), M7 (mist) or aux outputs, or switched by hand. Choose which for each gas on the Devices page.
+- Optional: a **proportional gas valve** with a 0 to 10 V input on an analog output, for programs made on the Program page to set the pierce and cut pressure.
 - For auto focus: a free **analog output** (Raytools, 0 to 10 V) or a homed **extra axis** (WSX focus servo).
 
 Switching one machine between plasma and laser can mean changing $32 and the plasma mode settings too. The Controller page shows them for the chosen tool.
@@ -94,7 +111,7 @@ Switching one machine between plasma and laser can mean changing $32 and the pla
 2. Open **Plasma & Laser Control** from the plugin toolbar and choose **Plasma** or **Laser** at the top.
 3. On the **Controller** page, press **Read again** and check that nothing is marked red.
 4. On the **Devices** page, name your machine and its parts. For plasma, set the floating head travel. For the laser, choose the source power, the cutting head and its focus method, the probe offset, and how each gas is switched.
-5. Load a program, pick the material on the **Cut** page and press **Prepare**. For plasma, set the cutter to the current shown; for the laser, fit the nozzle, set the focus (unless auto focus does it) and the gas pressure shown. Then press Start in ncSender.
+5. Load a program (or make one from a DXF on the **Program** page), pick the material on the **Cut** page and press **Prepare**. For plasma, set the cutter to the current shown; for the laser, fit the nozzle, set the focus (unless auto focus does it) and the gas pressure shown. Then press Start in ncSender.
 
 #### Good to know
 
@@ -104,19 +121,23 @@ Switching one machine between plasma and laser can mean changing $32 and the pla
 - Lengths are in millimetres. Inch programs are checked in millimetres.
 - Counting follows the tool chosen at the top when the job ends: a plasma job counts for the electrode and nozzle, a laser job for the laser source.
 - Programs longer than 40,000 lines or 4 MB load as usual but are not checked, and their pierces or laser time are not counted. ncSender limits how much work a plugin may do in one go, and this keeps the check well inside it (about 2 seconds at the limit).
+- **Programs written by 2DCutAhead** for the Raytools XC3000 controller are not read yet. Make the program from the DXF on the Program page instead, with the same layer settings.
+- The Program page does not nest: it cuts the drawing as placed, in copies on a grid. Nest the parts in your CAD or nesting program and save the sheet as one DXF.
 - So far this version has been tested **in simulation only**, against a simulated ncSender and grblHAL plasma and fiber laser controller, not yet on a real machine. Reports are welcome.
 
 #### Plans
 
-- **0.2:** THC tuning help and fault monitoring (arc lost, breakaway during a cut).
-- **0.3:** cut recovery: restart an interrupted cut from the last pierce.
-- **Later:** DXF import, plasma toolpaths with lead-ins, kerf compensation and nesting.
+- Reading programs written by 2DCutAhead, once a sample is in hand.
+- Cut recovery: restart an interrupted cut from the last pierce.
+- THC tuning help and fault monitoring (arc lost, breakaway during a cut).
+- Plasma programs from DXF, and true-shape nesting.
 
 #### Testing
 
 - `npm ci`, then `node tests/plasma.test.cjs` runs 40 tests on the plugin code (`plugin/commands.js`, run the way ncSender runs it) and on the window's logic, plus checks across the files. The release workflow runs them too.
-- `node tests/e2e/run_e2e.mjs` opens the real window in Chromium against a simulated ncSender and grblHAL plasma machine (`tests/e2e/sim.mjs`), with the real `commands.js` behind it. It covers every page and button for both tools, blocked cases (a job running, an alarm, no plasma plugin, a focus the head cannot reach, the plugin not running, a dry-run copy), probing hits and misses, Prepare with both auto-focus methods, gas valves, the 3/6/12 kW starting sets, settings writes, consumables and laser hours, the update banner, and every page of both tools at eight screen sizes from 4K to a small phone. It needs Playwright.
-- `dotnet run -c Release --project tests/jint` runs `commands.js` in Jint, the engine ncSender runs plugins in, with ncSender's 100 MB limit per call, on the largest programs the plugin still reads, for plasma and laser. It needs the .NET 10 SDK. The release workflow runs it too.
+- `node tests/cam.test.cjs` runs 15 tests on the Program page's DXF reader and program maker: every entity type, units, blocks, broken and random drawings, kerf lengths against the offset formula, direction and order, leads, micro-joints, slow start and stop, cooling points, pierce steps, focus and pressure. Every made program is replayed and passed through the plugin's own laser check.
+- `node tests/e2e/run_e2e.mjs` opens the real window in Chromium against a simulated ncSender and grblHAL plasma machine (`tests/e2e/sim.mjs`), with the real `commands.js` behind it. It covers every page and button for both tools, the Program page (opening a DXF, layers, settings, Load and Download, a job running, a refused upload, files that are not DXF, focus out of range, no plasma plugin), blocked cases (a job running, an alarm, no plasma plugin, a focus the head cannot reach, the plugin not running, a dry-run copy), probing hits and misses, Prepare with both auto-focus methods, gas valves, the 3/6/12 kW starting sets, settings writes, consumables and laser hours, the update banner, and every page of both tools at eight screen sizes from 4K to a small phone. It needs Playwright.
+- `dotnet run -c Release --project tests/jint` runs `commands.js` in Jint, the engine ncSender runs plugins in, with ncSender's 100 MB limit per call, on the largest programs the plugin still reads, for plasma and laser, and on a 2,000-hole program made by the Program page. It needs the .NET 10 SDK. The release workflow runs it too.
 
 #### License
 

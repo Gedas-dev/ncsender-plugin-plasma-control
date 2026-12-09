@@ -53,6 +53,7 @@ jobs:
         run: |
           npm ci
           node tests/plasma.test.cjs
+          node tests/cam.test.cjs
           dotnet run -c Release --project tests/jint
           jq -e '.id and .name and .version' plugin/manifest.json > /dev/null
           # Logging through the plugin context crashes the packaged ncSender app. Keep it out.

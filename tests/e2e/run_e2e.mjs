@@ -27,6 +27,11 @@ async function until(fn, ms = 6000) {
 
 let browser;
 async function open(simOpts = {}, viewport = { width: 1400, height: 950 }) {
+  // The plasma checks below start with plasma saved; a new install opens on
+  // the laser (checked on its own).
+  simOpts = Object.assign({}, simOpts);
+  if (simOpts.settings === undefined) simOpts.settings = { tool: 'plasma' };
+  else if (simOpts.settings === 'fresh') simOpts.settings = {};
   const sim = await new Sim(simOpts).start();
   const page = await browser.newPage({ viewport });
   const errors = [];
@@ -574,6 +579,158 @@ browser = await chromium.launch();
   await close(old);
 }
 
+// ---------- the Program page: DXF to laser G-code ----------
+{
+  const DXF = path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'fixtures', 'bracket.dxf');
+  const tmp = fs.mkdtempSync('/tmp/pc-e2e-');
+  const o = await open({ settings: 'fresh', program: null });
+  const { page, sim } = o;
+  check('a new install opens on the laser, Laser first in the switch, with the Program page', await page.$eval('#pc-root', (e) => e.getAttribute('data-tool')) === 'laser' &&
+    await page.$eval('#pc-tool button', (b) => b.getAttribute('data-tool')) === 'laser' && await page.isVisible('.pc-nav-btn[data-page="program"]'));
+  await nav(page, 'program');
+  check('before a drawing: preview empty, Load and Download off', await page.isVisible('#pc-g-empty') && await page.isDisabled('#pc-g-load') && await page.isDisabled('#pc-g-save'));
+  await page.setInputFiles('#pc-g-file', DXF);
+  await until(async () => /contours/.test(await text(page, '#pc-g-stats')));
+  const stats1 = await text(page, '#pc-g-stats');
+  check('the bracket drawing is read: 10 contours with the marking line, preview drawn', /^10 contours, 10 pierces/.test(stats1) && !(await page.isVisible('#pc-g-empty')), stats1);
+  check('both layers are offered, both ticked', (await page.$$eval('#pc-g-layers input', (l) => l.map((i) => i.getAttribute('data-layer') + i.checked))).join() === 'CUTtrue,MARKtrue');
+  await page.uncheck('#pc-g-layers input[data-layer="MARK"]');
+  await until(async () => /^9 contours/.test(await text(page, '#pc-g-stats')));
+  const warns = await page.$$eval('#pc-g-warns li', (l) => l.map((x) => x.textContent));
+  check('leaving out the MARK layer: 9 contours, no open-path warning', /^9 contours/.test(await text(page, '#pc-g-stats')) && !warns.some((w) => /open path/.test(w)), warns);
+  // Settings are saved with the plugin's settings.
+  await page.selectOption('#pc-g-lt', 'arc');
+  await page.fill('#pc-g-mjn', '2');
+  await page.fill('#pc-g-li', '-5');
+  await sleep(900);
+  check('program settings are saved; a bad value is marked and not saved', sim.settings.cam && sim.settings.cam.leadType === 'arc' && sim.settings.cam.microJoints.count === 2 && sim.settings.cam.leadIn === 2 &&
+    await page.$eval('#pc-g-li', (e) => e.classList.contains('pc-invalid')), sim.settings.cam);
+  await page.fill('#pc-g-li', '3');
+  await sleep(700);
+  if (SHOTS) { await shot(page, 'program-1-settings'); await page.$eval('#pc-g-load', (e) => e.scrollIntoView()); await sleep(200); await shot(page, 'program-2-preview'); }
+  // Load into ncSender.
+  await page.click('#pc-g-load');
+  await until(() => sim.uploads.length === 1);
+  await until(async () => /saved in ncSender/.test(await text(page, '#pc-g-msg')));
+  const up = sim.uploads[0];
+  check('Load into ncSender uploads one file and loads it as the program; nothing starts', sim.uploads.length === 1 && up.name === 'bracket - Mild steel N2 air 1mm.nc' && sim.programText === up.content && !sim.jobStarted, up && up.name);
+  check('the made program has the plugin material line, arc leads, micro-joints (S0) and M3 for the plugin, and ends with M2',
+    /\(o=0,ph=3,pd=0.1,ch=1,fr=30000,th=1,na=\[Mild steel N2\/air 1 mm\]\)/.test(up.content) && /S0/.test(up.content) && /^G3 /m.test(up.content) && /^M2$/m.test(up.content) && !/^M4/m.test(up.content), up.content.slice(0, 600));
+  await nav(page, 'cut');
+  await until(async () => /9 starts/.test(await text(page, '#pc-l-prog')));
+  const chk = await page.$$eval('#pc-ready li, .pc-ready li, [id^="pc-r-"]', (l) => l.map((x) => x.textContent).join(' | ')).catch(() => '');
+  check('the plugin checks the loaded program: 9 starts, and it does not complain about its own M3', /9 starts/.test(await text(page, '#pc-l-prog')) && !/M3 \(constant power\)/.test(chk), chk);
+  await nav(page, 'program');
+  // A job running: nothing is loaded.
+  sim.job.status = 'running';
+  sim.setState({});
+  await sleep(300);
+  await page.click('#pc-g-load');
+  await sleep(500);
+  check('while a job runs, Load does nothing and says why', sim.uploads.length === 1 && /job is running/.test(await text(page, '#pc-g-msg')));
+  sim.job.status = 'completed';
+  sim.setState({});
+  sim.uploadFails = true;
+  await sleep(900);
+  await page.click('#pc-g-load');
+  await until(async () => /not loaded/.test(await text(page, '#pc-g-msg')));
+  check('an upload ncSender refuses is reported', /not loaded: Disk full/.test(await text(page, '#pc-g-msg')), await text(page, '#pc-g-msg'));
+  sim.uploadFails = false;
+  // Download.
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#pc-g-save')]);
+  const dlPath = path.join(tmp, 'dl.nc');
+  await dl.saveAs(dlPath);
+  check('Download gives the same program', dl.suggestedFilename() === 'bracket - Mild steel N2 air 1mm.nc' && fs.readFileSync(dlPath, 'utf8').length > 1000);
+  // Files that are not DXF.
+  fs.writeFileSync(path.join(tmp, 'part.svg'), '<svg/>');
+  await page.setInputFiles('#pc-g-file', path.join(tmp, 'part.svg'));
+  await sleep(300);
+  const notDxf = await text(page, '#pc-g-msg');
+  fs.writeFileSync(path.join(tmp, 'bin.dxf'), 'AutoCAD Binary DXF\r\n\x1a\x00rest');
+  await page.setInputFiles('#pc-g-file', path.join(tmp, 'bin.dxf'));
+  await sleep(300);
+  check('a file that is not a DXF, or a binary DXF, is refused and the drawing kept', /not a DXF/.test(notDxf) && /binary DXF/.test(await text(page, '#pc-g-msg')) && /^9 contours/.test(await text(page, '#pc-g-stats')), notDxf);
+  // Layer settings and pierce steps on the Cut page feed the program.
+  await nav(page, 'cut');
+  await page.click('#pc-layer summary');
+  await page.fill('#pc-lssl', '3');
+  await page.click('#pc-lstage-add');
+  await page.click('#pc-lstage-add');
+  await page.fill('#pc-lstages tr[data-i="1"] input[data-k="power"]', '70');
+  await page.fill('#pc-lstages tr[data-i="0"] input[data-k="time"]', '99');
+  await sleep(800);
+  const lm = sim.settings.laserMaterials.find((m) => m.id === sim.settings.selectedLaserId);
+  check('layer settings and pierce steps are saved with the material; a time over 30 s is not', lm.slowStart.length === 3 && lm.pierceStages.length === 2 && lm.pierceStages[1].power === 70 && lm.pierceStages[0].time !== 99 &&
+    await page.$eval('#pc-lstages tr[data-i="0"] input[data-k="time"]', (e) => e.classList.contains('pc-invalid')), lm.pierceStages);
+  await page.click('#pc-lstage-add');
+  check('three pierce steps at most', await page.isDisabled('#pc-lstage-add') && (await page.$$('#pc-lstages tr[data-i]')).length === 3);
+  if (SHOTS) { await page.$eval('#pc-layer', (e) => e.scrollIntoView()); await sleep(200); await shot(page, 'program-3-layer-settings'); }
+  // A material added from this one gets its own copy of the slow start and pierce steps.
+  const origId = sim.settings.selectedLaserId;
+  await nav(page, 'materials');
+  await page.fill('#pc-new-group', 'Copper');
+  await page.fill('#pc-new-thick', '2');
+  await page.click('#pc-add');
+  await sleep(300);
+  await nav(page, 'cut');
+  await page.fill('#pc-lssl', '7');
+  await page.fill('#pc-lstages tr[data-i="0"] input[data-k="height"]', '9');
+  await sleep(800);
+  const orig = sim.settings.laserMaterials.find((m) => m.id === origId), copper = sim.settings.laserMaterials.find((m) => m.group === 'Copper');
+  check('a material added from another has its own slow start and pierce steps', copper && copper.slowStart.length === 7 && copper.pierceStages[0].height === 9 && orig.slowStart.length === 3 && orig.pierceStages[0].height !== 9, [orig && orig.slowStart, copper && copper.slowStart]);
+  await nav(page, 'materials');
+  await page.click('tr[data-id="' + origId + '"]');
+  await nav(page, 'cut');
+  await sleep(500);
+  await page.click('#pc-lstages [data-del="2"]');
+  await sleep(1200);
+  const rowsLeft = (await page.$$('#pc-lstages tr[data-i]')).length;
+  check('a pierce step can be removed', rowsLeft === 2 && sim.settings.laserMaterials.find((m) => m.id === sim.settings.selectedLaserId).pierceStages.length === 2, [rowsLeft, sim.settings.selectedLaserId, origId, sim.settings.laserMaterials.find((m) => m.id === sim.settings.selectedLaserId).pierceStages.length]);
+  // Pressure valve and auto focus on the Devices page.
+  await nav(page, 'devices');
+  await page.selectOption('#pc-po-method', 'analog');
+  await page.fill('#pc-po-port', '3');
+  await page.fill('#pc-po-q10', '1000');
+  await page.selectOption('#pc-af-method', 'analog');
+  await page.fill('#pc-af-mm0', '2');
+  await page.fill('#pc-af-mm10', '5');
+  await sleep(800);
+  check('the pressure valve settings are shown and saved', await page.isVisible('#pc-po-b10') && sim.settings.laser.pressureOut.method === 'analog' && sim.settings.laser.pressureOut.port === 3, sim.settings.laser.pressureOut);
+  await nav(page, 'program');
+  await sleep(600);
+  const blocked = await page.$$eval('#pc-g-warns li', (l) => l.map((x) => x.textContent).join(' | '));
+  check('a focus outside the head\'s range makes no program: Load is off and the reason shown', await page.isDisabled('#pc-g-load') && /outside the head's range.*was not made/.test(blocked), blocked);
+  await nav(page, 'devices');
+  await page.fill('#pc-af-mm0', '-20');
+  await page.fill('#pc-af-mm10', '20');
+  await sleep(700);
+  await nav(page, 'program');
+  await sleep(600);
+  await page.click('#pc-g-load');
+  await until(() => sim.uploads.length === 2);
+  const up2 = sim.uploads[1] ? sim.uploads[1].content : '';
+  check('with a pressure valve and auto focus the program sets both with M68 before each pierce', /^M68 E0 Q/m.test(up2) && /^M68 E3 Q480$/m.test(up2) && !/was not made/.test(await page.textContent('#pc-g-warns')), up2.slice(0, 900));
+  if (SHOTS) await shot(page, 'program-4-loaded');
+  check('Program page: no page errors', o.errors.length === 0, o.errors);
+  // Switching to plasma leaves the Program page.
+  await page.click('#pc-tool [data-tool="plasma"]');
+  await sleep(300);
+  check('plasma hides the Program page and goes back to Cut', !(await page.isVisible('.pc-nav-btn[data-page="program"]')) && await text(page, '#pc-page-title') === 'Cut');
+  await close(o);
+  // Without the plasma plugin the program pierces and sets the height itself.
+  const np = await open({ settings: 'fresh', noPlugin: true, program: null });
+  await nav(np.page, 'program');
+  await np.page.setInputFiles('#pc-g-file', DXF);
+  await until(async () => /contours/.test(await text(np.page, '#pc-g-stats')));
+  await np.page.click('#pc-g-load');
+  await until(() => np.sim.uploads.length === 1);
+  const t3 = np.sim.uploads[0] ? np.sim.uploads[0].content : '';
+  const w3 = await np.page.$$eval('#pc-g-warns li', (l) => l.map((x) => x.textContent).join(' | '));
+  check('no plasma plugin: the program pierces with G4, sets the cut height with G1 Z, no material line, and says the height is not followed',
+    /^G4 P0.1$/m.test(t3) && /^G1 Z1 F300$/m.test(t3) && !/o=0/.test(t3) && /does not follow the sheet/.test(w3), w3);
+  await close(np);
+}
+
 // ---------- every page at many screen sizes ----------
 {
   const sizes = [[3840, 2160], [1920, 1080], [1366, 768], [1024, 768], [800, 1280], [390, 844], [844, 390], [360, 640]];
@@ -582,8 +739,11 @@ browser = await chromium.launch();
   for (const [w, h] of sizes) {
     for (const tool of ['plasma', 'laser']) {
     const o = await open({ settings: { tool } }, { width: w, height: h });
-    for (const p of ['cut', 'materials', 'controller', 'diagnostics', 'devices', 'consumables']) {
+    for (const p of ['cut', 'program', 'materials', 'controller', 'diagnostics', 'devices', 'consumables']) {
+      if (p === 'program' && tool !== 'laser') continue;
       await nav(o.page, p);
+      if (p === 'cut' && tool === 'laser') await o.page.click('#pc-layer summary');
+      if (p === 'program') { await o.page.setInputFiles('#pc-g-file', path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'fixtures', 'bracket.dxf')); await until(async () => /contours/.test(await text(o.page, '#pc-g-stats'))); }
       await sleep(150);
       const m = await o.page.evaluate(() => {
         const r = document.getElementById('pc-root');

@@ -530,7 +530,9 @@ const LASER = ['G21 G90', 'G0 X10 Y10', 'M8', 'M4 S1000', 'G1 X60 Y10 F1900', 'G
 test('laser settings: tool, 3/6/12 kW starting sets, head, focus and gas valves load safely; 0.1.0 settings load unchanged', () => {
   const { ctx } = plugin();
   const c = plain(ctx.buildInitialConfig({}));
-  assert.strictEqual(c.tool, 'plasma', 'plasma by default');
+  assert.strictEqual(c.tool, 'laser', 'a new install opens on the laser (0.3.0)');
+  assert.strictEqual(plain(ctx.buildInitialConfig({ materials: [{ id: 'a', group: 'Mild steel', thickness: 3, pierceHeight: 3.8, pierceDelay: 0.4, cutHeight: 1.5, feed: 2500 }] })).tool, 'plasma', 'plasma settings saved without a tool (0.1.0) stay on plasma');
+  assert.strictEqual(plain(ctx.buildInitialConfig({ tool: 'plasma' })).tool, 'plasma');
   assert.strictEqual(c.laser.sourceKw, 6);
   assert.strictEqual(c.laserMaterials.length, 19);
   assert.strictEqual(c.laser.autofocus.method, 'off', 'auto focus is off by default');
@@ -547,7 +549,7 @@ test('laser settings: tool, 3/6/12 kW starting sets, head, focus and gas valves 
   for (const kw of [3, 6, 12]) for (const m of ctx.laserDefaults(kw)) assert.deepStrictEqual(plain(ctx.sanitizeLaserMaterial(m, 0)), plain(m), m.id);
   for (const raw of [{ tool: 'LASER' }, { laser: 'x' }, { laser: { sourceKw: 5, head: 'trumpf', autofocus: { method: 'laser', port: 99, axis: 'Z' }, gas: { O2: 'M9', N2: 'P99' } } }, { laserMaterials: 'x' }, { laserMaterials: [{ power: 50, speed: 1 }] }]) {
     const k = plain(ctx.buildInitialConfig(raw));
-    assert.strictEqual(k.tool, 'plasma');
+    assert.strictEqual(k.tool, 'laser', 'nonsense tool: a new install, laser');
     assert.strictEqual(k.laserMaterials.length, 19);
     assert.strictEqual(k.laser.sourceKw, 6);
     assert.strictEqual(k.laser.head, 'other');
@@ -559,8 +561,10 @@ test('laser settings: tool, 3/6/12 kW starting sets, head, focus and gas valves 
   const saved = { tool: 'laser', selectedLaserId: 'x1', laserName: 'Fiber', laser: { sourceKw: 12, head: 'wsx', headModel: 'NC30A', autofocus: { method: 'axis', port: 2, axis: 'W', axisAtZero: 5, unitsPerMm: 2, minMm: -12, maxMm: 12, mmAt0V: -40, mmAt10V: 40, qAt0V: 0, qAt10V: 100 }, probeOffset: 0, retract: 8, gas: { O2: 'P3', N2: 'M7', Air: 'manual' } },
     laserMaterials: [{ id: 'x1', group: 'Copper', thickness: 2, power: 100, speed: 9000, gas: 'N2', pressure: 14, nozzle: '2.0S', focus: -1, cutHeight: 0.5, pierceHeight: 3, pierceDelay: 0.3, kerf: 0.15, thc: false, mode: 'M3' }] };
   const l = plain(ctx.buildInitialConfig(saved));
-  assert.deepStrictEqual(l.laserMaterials, saved.laserMaterials);
-  assert.deepStrictEqual(l.laser, saved.laser);
+  // Everything saved by 0.2.0 is kept; the 0.3.0 settings are added, off.
+  const OFF = { piercePower: 0, pierceStages: [], laserOnDelay: 0, extraBlow: 0, slowStart: { length: 0, speed: 50 }, slowStop: { length: 0, speed: 50 }, frequency: 0, duty: 100 };
+  assert.deepStrictEqual(l.laserMaterials, saved.laserMaterials.map((m) => Object.assign({}, m, OFF)));
+  assert.deepStrictEqual(l.laser, Object.assign({}, saved.laser, { pressureOut: { method: 'off', port: 1, barAt0V: 0, barAt10V: 25, qAt0V: 0, qAt10V: 10 } }));
   assert.deepStrictEqual(plain(ctx.buildInitialConfig(l)), l, 'what the window saves loads back the same');
   const v010 = { machineName: 'Table', cutterName: 'Cutter', thcName: 'THC', selectedMaterialId: 'ms-6', checkOnLoad: false, noticeOnLoad: true,
     materials: [{ id: 'ms-6', group: 'Mild steel', thickness: 6, amps: 45, pierceHeight: 3.8, pierceDelay: 0.6, cutHeight: 1.5, feed: 1300, kerf: 1.6, cutVolts: null, thc: true }],
@@ -621,7 +625,7 @@ test('laser program check: finds what cuts wrong on metal', () => {
   const { ctx } = plugin();
   const cfg = ctx.buildInitialConfig({});
   const m = cfg.laserMaterials.find((x) => x.id === 'k6-mild-steel-o2-12');
-  const bad = ['G21', 'M3 S1200', 'G1 X10 F4000', 'G1 X20 Z-1', 'S0', 'G1 X30', 'G0 X40', 'G41', 'M6', 'M5'].join('\n');
+  const bad = ['G21', 'M3 S1200', 'G1 X10 F4000', 'G1 X20 Z-1', 'S0', 'G1 X30', 'G0 X40', 'G41', 'M6', 'M5', 'M4 S0', 'G1 X50', 'M5'].join('\n');
   const r = plain(ctx.validateLaser(bad, m, { sMax: 1000, laserMode: false, gas: cfg.laser.gas }));
   assert.strictEqual(r.ok, false);
   const all = r.errors.concat(r.warnings).join('\n');
@@ -629,7 +633,7 @@ test('laser program check: finds what cuts wrong on metal', () => {
   assert(/Rapid moves \(G0\) with the laser on, on line 7, and laser mode is off/.test(all));
   assert(/G41\/G42\) on line 8/.test(all));
   assert(/M3 \(constant power\) on line 2/.test(all));
-  assert(/S0 on line 6/.test(all));
+  assert(/S0 on line 12,/.test(all), 'switched on with S0 is reported; S0 after cutting (line 6, a beam-off gap) is not: ' + all);
   assert(/Z moves while the laser is cutting, on line 4/.test(all));
   assert(/cut with oxygen, switched by M8, but the program cuts without it on line 3, 4, 6/.test(all));
   assert(/cuts at 4000 mm\/min, but the material Mild steel O2 12 mm is set to 1900 mm\/min/.test(all));
@@ -668,7 +672,7 @@ test('laser program check: gas on aux outputs and by hand, M9, and the pierce dw
 
 test('checkProgram: the chosen tool decides which check runs; $30 and $32 are kept for the load check', () => {
   const { ctx } = plugin();
-  assert.strictEqual(ctx.checkProgram(LASER, ctx.buildInitialConfig({}), {}).tool, 'plasma');
+  assert.strictEqual(ctx.checkProgram(LASER, ctx.buildInitialConfig({ tool: 'plasma' }), {}).tool, 'plasma');
   assert.strictEqual(ctx.checkProgram(LASER, ctx.buildInitialConfig({ tool: 'laser' }), { sMax: 1000 }).tool, 'laser');
   const p = plugin({ program: { text: LASER } });
   p.ctx.buildInitialConfig({ tool: 'laser' });
@@ -707,7 +711,7 @@ test('laser jobs count for the laser source only, plasma jobs never for it', () 
   assert.strictEqual(u.total.jobs, 0);
   assert.strictEqual(u.history[0].tool, 'laser');
   assert.strictEqual(p.notices.length, 1, 'the laser limit (6 s) is reached once');
-  p.ctx.onAfterJobEnd(p.ctx.buildInitialConfig({}));
+  p.ctx.onAfterJobEnd(p.ctx.buildInitialConfig({ tool: 'plasma' }));
   u = p.store();
   assert.strictEqual(u.consumables.laser.arcSec, 8, 'a plasma job leaves the laser alone');
   assert.strictEqual(u.consumables.electrode.pierces, 1);

@@ -16,7 +16,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 const DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'pc-gif-'));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const sim = await new Sim({ program: SAMPLE_LASER, filename: 'flange.nc', fw: { 32: '1' }, settings: { machineName: 'CNC table', thcName: 'External THC', cutterName: 'Air plasma 50 A', laserName: 'Fiber 6 kW', selectedLaserId: 'k6-mild-steel-o2-12', laser: { head: 'raytools', headModel: 'BM115' } } }).start();
+const sim = await new Sim({ program: null, fw: { 32: '1' }, settings: { tool: 'laser', machineName: 'CNC table', thcName: 'External THC', cutterName: 'Air plasma 50 A', laserName: 'Fiber 6 kW', selectedLaserId: 'k6-stainless-steel-3', laser: { head: 'raytools', headModel: 'BM115' } } }).start();
 const browser = await playwright.chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1280, height: 880 } });
 await page.goto('http://127.0.0.1:' + sim.port + '/');
@@ -40,27 +40,56 @@ async function pointAt(sel) {
 }
 async function click(sel, hold = 2) { await pointAt(sel); await frame(1); await page.click(sel); await sleep(350); await frame(hold); }
 
+const DXF = path.join(ROOT, 'tests', 'fixtures', 'bracket.dxf');
+async function fill(sel, v, hold = 2) { await pointAt(sel); await page.fill(sel, String(v)); await sleep(500); await frame(hold); }
+async function scrollTo(sel, hold = 2) { await page.$eval(sel, (e) => e.scrollIntoView({ block: 'center' })); await sleep(350); await frame(hold); }
+
 await frame(3);
-await click('#pc-tool [data-tool="laser"]', 4);
-await click('#pc-go', 5);
+// The Program page: a DXF drawing becomes a laser program.
+await click('.pc-nav-btn[data-page="program"]', 2);
+await pointAt('#pc-g-open');
+await frame(1);
+await page.setInputFiles('#pc-g-file', DXF);
+await sleep(700);
+await frame(2);
+await page.uncheck('#pc-g-layers input[data-layer="MARK"]');
+await sleep(400);
+await frame(1);
+await page.selectOption('#pc-g-lt', 'arc');
+await sleep(300);
+await fill('#pc-g-li', 3, 1);
+await fill('#pc-g-mjn', 2, 1);
+await fill('#pc-g-ca', 100, 1);
+await scrollTo('#pc-g-canvas', 5);
+await scrollTo('#pc-g-load', 1);
+await click('#pc-g-load', 4);
+// Layer settings on the Cut page.
+await click('.pc-nav-btn[data-page="cut"]', 2);
+await scrollTo('#pc-layer', 1);
+await click('#pc-layer summary', 1);
+await fill('#pc-lssl', 2, 1);
+await click('#pc-lstage-add', 1);
+await click('#pc-lstage-add', 2);
+await page.fill('#pc-lstages tr[data-i="0"] input[data-k="height"]', '6');
+await page.fill('#pc-lstages tr[data-i="0"] input[data-k="power"]', '40');
+await sleep(500);
+await frame(3);
+await page.$eval('#pc-body', (e) => { e.scrollTop = 0; });
+await sleep(300);
+await click('#pc-go', 4);
 await click('#pc-modal-yes', 1);
 await sleep(1900);
-await frame(4);
+await frame(3);
 sim.thc = { volts: 0, letters: 'ATERU' };
 sim.acc = 'CF';
 await click('.pc-nav-btn[data-page="diagnostics"]', 1);
 await click('#pc-live', 1);
 await sleep(1400);
-await frame(4);
+await frame(3);
 await page.uncheck('#pc-live');
-await click('.pc-nav-btn[data-page="materials"]', 4);
 await click('.pc-nav-btn[data-page="devices"]', 1);
-await page.evaluate(() => document.getElementById('pc-dev-laser').scrollIntoView());
-await sleep(300);
-await frame(5);
-await click('.pc-nav-btn[data-page="controller"]', 4);
+await scrollTo('#pc-po-method', 3);
 await click('#pc-tool [data-tool="plasma"]', 3);
-await click('.pc-nav-btn[data-page="cut"]', 3);
 
 await browser.close();
 await sim.stop();

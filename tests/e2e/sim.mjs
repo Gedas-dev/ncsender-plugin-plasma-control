@@ -77,6 +77,8 @@ export class Sim {
     for (const k of opts.dropSettings || []) delete this.fw[k];
     this.noPlugin = !!opts.noPlugin;
     if (this.noPlugin) for (const k of Object.keys(this.fw)) if (Number(k) >= 350) delete this.fw[k];
+    this.uploads = [];
+    this.uploadFails = false;
     this.connected = opts.connected !== false;
     this.status = opts.status || 'Idle';
     this.homed = opts.homed !== false;
@@ -303,7 +305,23 @@ export class Sim {
         this.loadTemp(b.content, b.filename);
         return send(200, { success: true });
       }
-      if (p === '/api/gcode-job' && req.method === 'POST') return send(500, { error: 'A plugin must never start a job' });
+      // ncSender's upload: saves the file and loads it as the program.
+      if (p === '/api/gcode-files' && req.method === 'POST') {
+        const m = /boundary=(?:"([^"]+)"|([^;]+))/.exec(req.headers['content-type'] || '');
+        if (!m) return send(400, { error: 'Form data required' });
+        const parts = raw.split('--' + (m[1] || m[2]));
+        let file = null;
+        for (const part of parts) {
+          const h = /Content-Disposition: form-data; name="file"; filename="([^"]*)"\r\n(?:[^\r\n]+\r\n)*\r\n([\s\S]*)\r\n$/i.exec(part);
+          if (h) file = { name: h[1], content: h[2] };
+        }
+        if (!file || !file.content) return send(400, { error: 'No file provided' });
+        if (this.uploadFails) return send(500, { error: 'Disk full' });
+        this.uploads.push(file);
+        this.loadTemp(file.content, file.name);
+        return send(200, { success: true, path: file.name });
+      }
+      if (p === '/api/gcode-job' && req.method === 'POST') { this.jobStarted = true; return send(500, { error: 'A plugin must never start a job' }); }
       return send(404, { error: 'not found: ' + p });
     });
   }

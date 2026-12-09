@@ -52,6 +52,7 @@
   .pc-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
   .pc-field > span { font-size: 0.8rem; color: var(--color-text-secondary, #9aa3b5); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .pc-root .pc-unit { display: flex; align-items: center; gap: 6px; }
+  [data-po][hidden] { display: none !important; }
   .pc-root .pc-unit em { flex: none; font-style: normal; font-size: 0.8rem; color: var(--color-text-secondary, #9aa3b5); white-space: nowrap; }
   .pc-root .pc-unit input { flex: 1 1 auto; }
   .pc-root input[type=text], .pc-root input[type=number], .pc-root select { width: 100%; min-width: 0; min-height: 38px; padding: 7px 10px; border: 1px solid var(--color-border, #3a4254); border-radius: 6px; background: var(--color-surface-muted, #262c3a); color: var(--color-text-primary, #e6e9ef); font: inherit; }
@@ -68,6 +69,30 @@
   .pc-btn:hover:not(:disabled) { border-color: var(--color-accent, #4a90e2); }
   .pc-btn:disabled { opacity: 0.45; cursor: not-allowed; }
   .pc-btn.small { min-height: 34px; padding: 5px 10px; font-size: 0.85rem; }
+  .pc-more { border: 1px solid var(--color-border, #3a4254); border-radius: 8px; padding: 0 12px; }
+  .pc-more[open] { padding-bottom: 12px; }
+  .pc-more > summary { cursor: pointer; font-weight: 700; min-height: 40px; display: flex; align-items: center; }
+  .pc-more > .pc-grid2, .pc-more > .pc-field, .pc-more > .pc-note { margin-top: 8px; }
+  .pc-table.pc-stages { width: 100%; table-layout: fixed; }
+  .pc-table.pc-stages input[type=number] { min-height: 32px; padding: 4px 5px; min-width: 0; width: 100%; }
+  .pc-table.pc-stages td, .pc-table.pc-stages th { white-space: nowrap; padding: 4px 3px; }
+  .pc-table.pc-stages th:first-child, .pc-table.pc-stages td:first-child { width: 18px; padding-left: 0; }
+  .pc-table.pc-stages th:last-child, .pc-table.pc-stages td:last-child { width: 34px; padding-right: 0; }
+  .pc-table.pc-stages .pc-btn.small { min-width: 30px; width: 30px; min-height: 32px; padding: 0; }
+  .pc-table.pc-stages th { text-transform: none; letter-spacing: 0; font-size: 0.75rem; overflow: hidden; text-overflow: ellipsis; }
+  .pc-table.pc-stages input[type=number] { -moz-appearance: textfield; appearance: textfield; text-align: center; padding: 4px 2px; }
+  .pc-table.pc-stages input[type=number]::-webkit-inner-spin-button, .pc-table.pc-stages input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+  .pc-drop { border: 2px dashed var(--color-border, #3a4254); border-radius: 10px; padding: 18px; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+  .pc-drop.over { border-color: var(--pc-beam); background: color-mix(in srgb, var(--pc-beam) 8%, transparent); }
+  .pc-canvas-wrap { position: relative; width: 100%; aspect-ratio: 16 / 9; min-height: 220px; border: 1px solid var(--color-border, #3a4254); border-radius: 8px; background: #0d1018; overflow: hidden; }
+  .pc-canvas-wrap canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .pc-canvas-empty[hidden] { display: none; }
+  .pc-canvas-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--color-text-secondary, #9aa3b5); font-size: 0.9rem; padding: 12px; text-align: center; }
+  .pc-legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 0.8rem; color: var(--color-text-secondary, #9aa3b5); }
+  .pc-legend i { display: inline-block; width: 18px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 6px; }
+  .pc-warns { margin: 0; padding-left: 18px; font-size: 0.85rem; color: var(--pc-warn); display: flex; flex-direction: column; gap: 3px; }
+  .pc-layers { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+  .pc-layers .pc-check { font-weight: 500; min-height: 30px; }
   .pc-btn.danger { color: var(--pc-bad); }
   .pc-btn.primary { background: var(--color-accent, #4a90e2); border-color: var(--color-accent, #4a90e2); color: #fff; }
   .pc-go { min-height: 54px; width: 100%; border: 0; border-radius: 10px; background: linear-gradient(90deg, var(--pc-hot), var(--pc-hot-2)); color: #1a1208; font: inherit; font-size: 1.05rem; font-weight: 800; letter-spacing: 0.02em; cursor: pointer; }
@@ -155,7 +180,7 @@
   }
 </style>
 
-<div class="pc-root" id="pc-root" data-tool="plasma">
+<div class="pc-root" id="pc-root" data-tool="laser">
   <aside class="pc-side">
     <div class="pc-side-head">
       <span class="pc-eyebrow">ncSender</span>
@@ -163,6 +188,7 @@
     </div>
     <nav class="pc-nav" id="pc-nav">
       <button type="button" class="pc-nav-btn active" data-page="cut"><span class="pc-dot" id="pc-dot-cut"></span><span class="pc-nav-label">Cut</span></button>
+      <button type="button" class="pc-nav-btn" data-page="program" data-tool-only="laser"><span class="pc-dot" id="pc-dot-program"></span><span class="pc-nav-label">Program</span></button>
       <button type="button" class="pc-nav-btn" data-page="materials"><span class="pc-dot" id="pc-dot-materials"></span><span class="pc-nav-label">Materials</span></button>
       <button type="button" class="pc-nav-btn" data-page="controller"><span class="pc-dot" id="pc-dot-controller"></span><span class="pc-nav-label">Controller</span></button>
       <button type="button" class="pc-nav-btn" data-page="diagnostics"><span class="pc-dot" id="pc-dot-diagnostics"></span><span class="pc-nav-label">Diagnostics</span></button>
@@ -188,8 +214,8 @@
         <p class="pc-sub" id="pc-page-sub"></p>
       </div>
       <div class="pc-tool" id="pc-tool" role="group" aria-label="Tool">
-        <button type="button" data-tool="plasma" class="active" aria-pressed="true">Plasma</button>
-        <button type="button" data-tool="laser" aria-pressed="false">Laser</button>
+        <button type="button" data-tool="laser" class="active" aria-pressed="true">Laser</button>
+        <button type="button" data-tool="plasma" aria-pressed="false">Plasma</button>
       </div>
     </header>
 
@@ -229,7 +255,28 @@
               <label class="pc-field"><span>Power mode</span><select id="pc-lm"><option value="M4">M4 (dynamic)</option><option value="M3">M3 (constant)</option></select></label>
             </div>
             <label class="pc-check"><input type="checkbox" id="pc-lthc"> Automatic height control</label>
-            <p class="pc-note">Speed, gas, pressure, nozzle and cut height start from Raycus's cutting data for a 1.5 kW source (RFL-C1500S, 125 mm lens). Focus and pierce values are only starting points. Every machine differs, so tune them on test cuts. Focus is set on the cutting head; it is kept here so you know what to set.</p>
+            <details class="pc-more" id="pc-layer">
+              <summary>Layer settings (as in 2DCutAhead)</summary>
+              <div class="pc-grid2">
+                <label class="pc-field"><span>Pierce power</span><span class="pc-unit"><input type="number" step="1" min="0" max="100" id="pc-lpp"><em>%, 0 = cut power</em></span></label>
+                <label class="pc-field"><span>Laser-on delay</span><span class="pc-unit"><input type="number" step="0.05" min="0" max="10" id="pc-lon"><em>s</em></span></label>
+                <label class="pc-field"><span>Extra blow (gas first)</span><span class="pc-unit"><input type="number" step="0.1" min="0" max="30" id="pc-lblow"><em>s</em></span></label>
+                <span></span>
+                <label class="pc-field"><span>Slow start length</span><span class="pc-unit"><input type="number" step="0.5" min="0" max="100" id="pc-lssl"><em>mm</em></span></label>
+                <label class="pc-field"><span>Slow start speed</span><span class="pc-unit"><input type="number" step="5" min="1" max="100" id="pc-lsss"><em>% of speed</em></span></label>
+                <label class="pc-field"><span>Slow stop length</span><span class="pc-unit"><input type="number" step="0.5" min="0" max="100" id="pc-lsel"><em>mm</em></span></label>
+                <label class="pc-field"><span>Slow stop speed</span><span class="pc-unit"><input type="number" step="5" min="1" max="100" id="pc-lses"><em>% of speed</em></span></label>
+                <label class="pc-field"><span>Pulse frequency</span><span class="pc-unit"><input type="number" step="100" min="0" max="100000" id="pc-lfreq"><em>Hz</em></span></label>
+                <label class="pc-field"><span>Pulse duty cycle</span><span class="pc-unit"><input type="number" step="1" min="1" max="100" id="pc-lduty"><em>%</em></span></label>
+              </div>
+              <div class="pc-field"><span>Pierce steps</span>
+                <div class="pc-table-wrap"><table class="pc-table pc-stages"><thead><tr><th>#</th><th>Height</th><th>Time</th><th>Power</th><th>Gas</th><th>Focus</th><th></th></tr></thead><tbody id="pc-lstages"></tbody></table></div>
+                <div class="pc-row"><button type="button" class="pc-btn small" id="pc-lstage-add">Add a pierce step</button><span class="pc-note" id="pc-lstage-note"></span></div>
+                <p class="pc-note">Height and focus in mm, time in s, power in %, gas in bar. Leave gas or focus empty to keep the cut's.</p>
+              </div>
+              <p class="pc-note">Made programs (Program page) use all of these. Programs from elsewhere use only the pierce height, pierce delay and cut height, sent to grblHAL's plasma plugin. Pulse frequency and duty are set on the laser source; grblHAL sets the power. Without pierce steps the laser pierces once, at the pierce height, for the pierce delay, at the pierce power. Gas bar and focus in a step need a pressure output or auto focus on the Devices page.</p>
+            </details>
+            <p class="pc-note">Speed, gas, pressure, nozzle and cut height start from published Raycus and IPG cutting tables for the source power chosen on the Devices page (3, 6 or 12 kW). Focus and pierce values are only starting points. Every machine differs, so tune them on test cuts. Without auto focus, set the focus on the cutting head; it is kept here so you know what to set.</p>
           </div>
           <div class="pc-card" data-tool-only="plasma">
             <div class="pc-card-head"><h3>Material</h3><span class="pc-note pc-saved-note" id="pc-saved"></span></div>
@@ -402,6 +449,17 @@
               <label class="pc-field"><span>Air switched by</span><select class="pc-gas" data-gas="Air"></select></label>
             </div>
             <p class="pc-note">M8 and M7 are grblHAL's flood and mist outputs. An aux output is switched on with M64 P<i>n</i> (or M62 with the motion) and off with M65. The program check looks for the material's gas before each cut.</p>
+            <div class="pc-grid2" style="margin-top:10px">
+              <label class="pc-field"><span>Gas pressure</span><select id="pc-po-method"><option value="off">Set by hand on the regulator</option><option value="analog">Proportional valve, 0–10 V output</option></select></label>
+              <label class="pc-field" data-po="analog"><span>Analog output (M68 E)</span><input type="number" id="pc-po-port" step="1" min="0" max="15"></label>
+            </div>
+            <div class="pc-grid2" data-po="analog" style="margin-top:10px">
+              <label class="pc-field"><span>Pressure at 0 V</span><span class="pc-unit"><input type="number" id="pc-po-b0" step="0.5"><em>bar</em></span></label>
+              <label class="pc-field"><span>Pressure at 10 V</span><span class="pc-unit"><input type="number" id="pc-po-b10" step="0.5"><em>bar</em></span></label>
+              <label class="pc-field"><span>Q that gives 0 V</span><input type="number" id="pc-po-q0" step="any"></label>
+              <label class="pc-field"><span>Q that gives 10 V</span><input type="number" id="pc-po-q10" step="any"></label>
+            </div>
+            <p class="pc-note" data-po="analog">Made programs set the pierce and cut pressure with M68 before each pierce. Check the valve's range in its manual; a pressure outside it stops the program from being made.</p>
           </div>
           <div class="pc-row"><button type="button" class="pc-btn" id="pc-l-kwload">Load the starting materials for this power</button></div>
           <div class="pc-msg" id="pc-dev-msg" hidden></div>
@@ -414,6 +472,61 @@
       </div>
 
       <!-- CONSUMABLES -->
+      <!-- PROGRAM -->
+      <div class="pc-panel" data-panel="program" hidden>
+        <div class="pc-cols">
+          <div class="pc-card">
+            <div class="pc-card-head"><h3>Drawing</h3><span class="pc-note" id="pc-g-mat"></span></div>
+            <div class="pc-drop" id="pc-g-drop">
+              <span>Drop a DXF drawing here, or</span>
+              <button type="button" class="pc-btn primary" id="pc-g-open">Open DXF…</button>
+              <input type="file" id="pc-g-file" accept=".dxf,.DXF" hidden>
+              <span class="pc-note" id="pc-g-name">Parts are cut as drawn: closed outlines are parts, outlines inside them are holes.</span>
+            </div>
+            <div class="pc-grid2">
+              <label class="pc-field"><span>Drawing units</span><select id="pc-g-units"><option value="auto">As saved in the drawing</option><option value="mm">Millimetres</option><option value="in">Inches</option></select></label>
+              <label class="pc-field"><span>Place the drawing</span><select id="pc-g-origin"><option value="lowerLeft">Lower left at X0 Y0</option><option value="drawing">As drawn</option></select></label>
+              <label class="pc-field"><span>Copies across (X)</span><input type="number" step="1" min="1" max="50" id="pc-g-cx"></label>
+              <label class="pc-field"><span>Copies up (Y)</span><input type="number" step="1" min="1" max="50" id="pc-g-cy"></label>
+              <label class="pc-field"><span>Gap between copies X</span><span class="pc-unit"><input type="number" step="1" min="0" id="pc-g-gx"><em>mm</em></span></label>
+              <label class="pc-field"><span>Gap between copies Y</span><span class="pc-unit"><input type="number" step="1" min="0" id="pc-g-gy"><em>mm</em></span></label>
+            </div>
+            <div class="pc-field" id="pc-g-layers-box" hidden><span>Layers to cut</span><div class="pc-layers" id="pc-g-layers"></div></div>
+          </div>
+          <div class="pc-card">
+            <div class="pc-card-head"><h3>Cutting</h3></div>
+            <div class="pc-grid2">
+              <label class="pc-field"><span>Lead-in</span><select id="pc-g-lt"><option value="line">Straight line</option><option value="arc">Arc</option><option value="none">None (pierce on the line)</option></select></label>
+              <label class="pc-field"><span>Lead-in length</span><span class="pc-unit"><input type="number" step="0.5" min="0" max="50" id="pc-g-li"><em>mm</em></span></label>
+              <label class="pc-field"><span>Lead-out length</span><span class="pc-unit"><input type="number" step="0.5" min="0" max="20" id="pc-g-lo"><em>mm</em></span></label>
+              <label class="pc-field"><span>Overcut (minus: leave a tab)</span><span class="pc-unit"><input type="number" step="0.1" min="-20" max="20" id="pc-g-oc"><em>mm</em></span></label>
+              <label class="pc-field"><span>Micro-joints per part</span><input type="number" step="1" min="0" max="20" id="pc-g-mjn"></label>
+              <label class="pc-field"><span>Micro-joint width</span><span class="pc-unit"><input type="number" step="0.05" min="0.05" max="10" id="pc-g-mjw"><em>mm</em></span></label>
+              <label class="pc-field"><span>Cooling at corners under</span><span class="pc-unit"><input type="number" step="5" min="0" max="179" id="pc-g-ca"><em>°, 0 = off</em></span></label>
+              <label class="pc-field"><span>Cooling time</span><span class="pc-unit"><input type="number" step="0.1" min="0" max="30" id="pc-g-cd"><em>s</em></span></label>
+              <label class="pc-field"><span>Skip holes smaller than</span><span class="pc-unit"><input type="number" step="0.5" min="0" max="100" id="pc-g-sh"><em>mm, 0 = cut all</em></span></label>
+              <label class="pc-field"><span>Open lines</span><select id="pc-g-open-paths"><option value="cut">Cut them along the line</option><option value="skip">Leave them out</option></select></label>
+              <label class="pc-field"><span>Cutting order</span><select id="pc-g-order"><option value="nearest">Nearest part next</option><option value="rows">Row by row</option></select></label>
+              <label class="pc-field"><span>Pierce and height control</span><select id="pc-g-plugin"><option value="auto">Auto</option><option value="yes">Plasma plugin</option><option value="no">In the program</option></select></label>
+            </div>
+            <label class="pc-check"><input type="checkbox" id="pc-g-mjh"> Micro-joints on holes too</label>
+            <p class="pc-note">Kerf, power, speed, gas, focus and the pierce come from the laser material chosen on the Cut page. Holes are cut before their part, parts inside a hole before that hole. Pierce and height control: Auto uses grblHAL's plasma plugin when the controller has it; In the program pierces with G4 dwells and holds the cut height above Z0.</p>
+          </div>
+        </div>
+        <div class="pc-card" style="margin-top:14px">
+          <div class="pc-card-head"><h3>Preview</h3><span class="pc-note" id="pc-g-stats"></span></div>
+          <div class="pc-canvas-wrap"><canvas id="pc-g-canvas"></canvas><div class="pc-canvas-empty" id="pc-g-empty">Open a DXF drawing to see the cut.</div></div>
+          <div class="pc-legend"><span><i style="background:#5ec8ff"></i>Cut</span><span><i style="background:#7ee08a"></i>Lead-in and lead-out</span><span><i style="background:#8a93a6"></i>Rapid move</span><span><i style="background:#ff5a5a;width:8px;height:8px;border-radius:50%"></i>Pierce</span><span><i style="background:#ffc04d"></i>Micro-joint, cooling point</span></div>
+          <ul class="pc-warns" id="pc-g-warns"></ul>
+          <div class="pc-btns">
+            <button type="button" class="pc-go" id="pc-g-load" disabled>Load into ncSender</button>
+            <button type="button" class="pc-btn" id="pc-g-save" disabled>Download G-code</button>
+          </div>
+          <div class="pc-msg" id="pc-g-msg" hidden></div>
+          <p class="pc-note">Loading only loads the program: the laser does not fire and nothing moves. Check it on the Cut page and probe the sheet surface (Z0), then start it with ncSender's Start button.</p>
+        </div>
+      </div>
+
       <div class="pc-panel" data-panel="consumables" hidden>
         <div class="pc-tiles" data-tool-only="laser">
           <div class="pc-tile"><span class="pc-tile-label">Laser time, all time</span><span class="pc-tile-value" id="pc-u-lsec">0 s</span><span class="pc-tile-sub" id="pc-u-ljobs"></span></div>
@@ -815,9 +928,1141 @@ var PC = (function () {
     return Math.min(1, Math.max(0, used / limit));
   }
 
-  return { SETTINGS: SETTINGS, PLASMA_MODES: PLASMA_MODES, parseFirmware: parseFirmware, parseInfo: parseInfo, parseThc: parseThc, statusField: statusField, lamps: lamps, laserLamps: laserLamps, parseAccessories: parseAccessories, parseSpeed: parseSpeed, powerS: powerS, focusLine: focusLine, thcState: thcState, machine: machine, canAct: canAct, probeLines: probeLines, checkSetting: checkSetting, settingWrites: settingWrites, settingById: settingById, groups: groups, readiness: readiness, verdict: verdict, duration: duration, share: share };
+  // A proportional gas valve with a 0-10 V input on a grblHAL analog output.
+  function pressureLine(po, bar) {
+    if (!po || po.method !== 'analog') return { line: null };
+    if (po.barAt10V === po.barAt0V) return { error: 'The pressure at 0 V and at 10 V are the same. Check them on the Devices page.' };
+    var r3 = function (n) { return Math.round(n * 1000) / 1000; };
+    var sh = (bar - po.barAt0V) / (po.barAt10V - po.barAt0V);
+    if (sh < -1e-9 || sh > 1 + 1e-9) return { error: 'Gas pressure ' + bar + ' bar is outside the valve\'s range (' + Math.min(po.barAt0V, po.barAt10V) + ' to ' + Math.max(po.barAt0V, po.barAt10V) + ' bar).' };
+    return { line: 'M68 E' + po.port + ' Q' + r3(po.qAt0V + sh * (po.qAt10V - po.qAt0V)) };
+  }
+
+  // The plasma plugin's material line for a laser material, as the plugin
+  // writes it (laserMaterialLine in commands.js); a test keeps them equal.
+  function laserLine(m, pierceHeight, pierceDelay) {
+    var f = function (n) { var t = (Math.round(n * 1000) / 1000).toFixed(3).replace(/0+$/, '').replace(/\.$/, ''); return t === '-0' ? '0' : t; };
+    var name = (m.group + (m.thickness ? ' ' + f(m.thickness) + ' mm' : '')).replace(/[^A-Za-z0-9 ._\/-]/g, '').replace(/\s+/g, ' ').substring(0, 40);
+    var parts = ['o=0', 'ph=' + f(pierceHeight), 'pd=' + f(pierceDelay), 'ch=' + f(m.cutHeight), 'fr=' + f(m.speed)];
+    if (m.kerf > 0) parts.push('kw=' + f(m.kerf));
+    parts.push('th=' + (m.thc ? '1' : '0'));
+    parts.push('na=[' + name + ']');
+    return '(' + parts.join(',') + ')';
+  }
+
+  // Everything the program maker needs from the settings, so tests can check
+  // it without the page. Returns { mat, g } for CAM.gcode, or { error }.
+  function programSetup(cfg, m, fw, version) {
+    if (!m) return { error: 'Choose a laser material on the Cut page first.' };
+    var l = cfg.laser, cam = cfg.cam;
+    var plugin = cam.usePlugin === 'yes' || (cam.usePlugin === 'auto' && fw && fw.plugin === true);
+    var stages = m.pierceStages && m.pierceStages.length ? m.pierceStages : null;
+    var p1 = stages ? stages[0] : { height: m.pierceHeight, time: m.pierceDelay };
+    var sw = l.gas[m.gas] || 'manual';
+    var af = l.autofocus;
+    var mat = {};
+    for (var k in m) if (Object.prototype.hasOwnProperty.call(m, k)) mat[k] = m[k];
+    if (af.method === 'off' || !af.method) {
+      // Focus is set by hand: no focus changes in the program.
+      if (stages) { mat.pierceStages = stages.map(function (st) { return { height: st.height, time: st.time, power: st.power, pressure: st.pressure, focus: null }; }); }
+    }
+    if (!l.pressureOut || l.pressureOut.method !== 'analog') {
+      if (mat.pierceStages && mat.pierceStages.length) mat.pierceStages = mat.pierceStages.map(function (st) { return { height: st.height, time: st.time, power: st.power, pressure: null, focus: st.focus }; });
+    }
+    var name = m.group + (m.thickness ? ' ' + m.thickness + ' mm' : '');
+    return {
+      plugin: plugin,
+      mat: mat,
+      g: {
+        sMax: fw && fw.sMax > 0 ? fw.sMax : 1000,
+        sMaxKnown: !!(fw && fw.sMax > 0),
+        plugin: plugin,
+        materialLine: plugin ? laserLine(m, p1.height, p1.time) : null,
+        gasSwitch: sw,
+        focus: af.method === 'off' ? null : function (mm) { return focusLine(af, mm); },
+        pressure: l.pressureOut && l.pressureOut.method === 'analog' ? function (bar) { return pressureLine(l.pressureOut, bar); } : null,
+        microJoints: cam.microJoints,
+        cooling: cam.cooling,
+        retract: l.retract,
+        name: name,
+        version: version || ''
+      },
+      plan: { kerf: m.kerf, leadIn: cam.leadIn, leadType: cam.leadType, leadOut: cam.leadOut, overcut: cam.overcut, smallHole: cam.smallHole, openPaths: cam.openPaths, order: cam.order, origin: cam.origin, joinTol: cam.joinTol, copiesX: cam.copiesX, copiesY: cam.copiesY, gapX: cam.gapX, gapY: cam.gapY }
+    };
+  }
+
+  // A file name ncSender and the desktop app keep as it is.
+  function programName(dxfName, m) {
+    var base = String(dxfName || 'drawing').replace(/^.*[\\\/]/, '').replace(/\.dxf$/i, '');
+    var mat = m ? m.group + (m.thickness ? ' ' + m.thickness + 'mm' : '') : '';
+    var n = (base + (mat ? ' - ' + mat : '')).replace(/[^A-Za-z0-9 ._-]/g, ' ').replace(/\s+/g, ' ').replace(/^[ .]+|[ .]+$/g, '').substring(0, 80);
+    return (n || 'laser program') + '.nc';
+  }
+
+  return { SETTINGS: SETTINGS, PLASMA_MODES: PLASMA_MODES, parseFirmware: parseFirmware, parseInfo: parseInfo, parseThc: parseThc, statusField: statusField, lamps: lamps, laserLamps: laserLamps, parseAccessories: parseAccessories, parseSpeed: parseSpeed, powerS: powerS, focusLine: focusLine, thcState: thcState, machine: machine, canAct: canAct, probeLines: probeLines, checkSetting: checkSetting, settingWrites: settingWrites, settingById: settingById, groups: groups, readiness: readiness, verdict: verdict, duration: duration, share: share, pressureLine: pressureLine, laserLine: laserLine, programSetup: programSetup, programName: programName };
 })();
 /* PC-CORE-END */
+/* PC-CAM-START: DXF to laser G-code, without the page, so tests can run it on its own. */
+var CAM = (function () {
+  'use strict';
+  var EPS = 1e-9;
+  var TAU = Math.PI * 2;
+
+  function r4(n) { var v = Math.round(n * 10000) / 10000; return v === 0 ? 0 : v; }
+  function f4(n) { return String(r4(n)); }
+  function dist(ax, ay, bx, by) { var dx = bx - ax, dy = by - ay; return Math.sqrt(dx * dx + dy * dy); }
+  function normAng(a) { a = a % TAU; return a < 0 ? a + TAU : a; }
+
+  // ---------------------------------------------------------------- DXF reader
+  // Elements: {t:'L', x1,y1,x2,y2} or {t:'A', cx,cy,r, x1,y1,x2,y2, ccw}.
+  // A full circle is two half arcs. Ellipses and splines become short lines.
+
+  var UNIT_MM = { 0: null, 1: 25.4, 2: 304.8, 4: 1, 5: 10, 6: 1000, 8: 0.0000254, 9: 0.0254, 10: 914.4 };
+
+  function pairs(text) {
+    var lines = String(text).split(/\r\n|\r|\n/);
+    var out = [];
+    for (var i = 0; i + 1 < lines.length; i += 2) {
+      var code = parseInt(lines[i], 10);
+      if (!isFinite(code)) { i -= 1; continue; }
+      out.push([code, lines[i + 1].replace(/^\s+|\s+$/g, '')]);
+    }
+    return out;
+  }
+
+  function arcEl(cx, cy, r, a1, a2, ccw) {
+    return { t: 'A', cx: cx, cy: cy, r: r, x1: cx + r * Math.cos(a1), y1: cy + r * Math.sin(a1), x2: cx + r * Math.cos(a2), y2: cy + r * Math.sin(a2), ccw: ccw };
+  }
+
+  function circleEls(cx, cy, r) {
+    return [arcEl(cx, cy, r, 0, Math.PI, true), arcEl(cx, cy, r, Math.PI, TAU, true)];
+  }
+
+  // A bulge between two points becomes an arc (bulge = tan(sweep / 4)).
+  function bulgeEl(x1, y1, x2, y2, b) {
+    if (Math.abs(b) < 1e-9) return { t: 'L', x1: x1, y1: y1, x2: x2, y2: y2 };
+    var c = dist(x1, y1, x2, y2);
+    if (c < EPS) return null;
+    var sweep = 4 * Math.atan(b);
+    var r = c / (2 * Math.sin(Math.abs(sweep) / 2));
+    var mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+    var h = Math.sqrt(Math.max(0, r * r - c * c / 4));
+    var ux = (x2 - x1) / c, uy = (y2 - y1) / c;
+    // The center is left of the chord for a CCW arc under 180 degrees.
+    var side = (b > 0 ? 1 : -1) * (Math.abs(sweep) < Math.PI ? 1 : -1);
+    var cx = mx - uy * h * side, cy = my + ux * h * side;
+    return { t: 'A', cx: cx, cy: cy, r: r, x1: x1, y1: y1, x2: x2, y2: y2, ccw: b > 0 };
+  }
+
+  function polyEls(pts, closed) {
+    var out = [];
+    var n = pts.length;
+    var last = closed ? n : n - 1;
+    for (var i = 0; i < last; i++) {
+      var a = pts[i], b = pts[(i + 1) % n];
+      if (dist(a.x, a.y, b.x, b.y) < 1e-7) continue;
+      var e = bulgeEl(a.x, a.y, b.x, b.y, a.b || 0);
+      if (e) out.push(e);
+    }
+    return out;
+  }
+
+  function lineStrip(pts) {
+    var out = [];
+    for (var i = 0; i + 1 < pts.length; i++) {
+      if (dist(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]) < 1e-7) continue;
+      out.push({ t: 'L', x1: pts[i][0], y1: pts[i][1], x2: pts[i + 1][0], y2: pts[i + 1][1] });
+    }
+    return out;
+  }
+
+  function ellipseEls(e, tol) {
+    var mx = e.mx, my = e.my;
+    var a = Math.sqrt(mx * mx + my * my);
+    if (a < EPS) return [];
+    var b = a * e.ratio;
+    var rot = Math.atan2(my, mx);
+    var p0 = e.p0, p1 = e.p1;
+    while (p1 <= p0 + 1e-12) p1 += TAU;
+    var stepAng = 2 * Math.acos(Math.max(-1, 1 - tol / a));
+    var n = Math.max(8, Math.ceil((p1 - p0) / Math.max(stepAng, 0.002)));
+    var pts = [];
+    for (var i = 0; i <= n; i++) {
+      var t = p0 + (p1 - p0) * i / n;
+      var x = a * Math.cos(t), y = b * Math.sin(t);
+      pts.push([e.cx + x * Math.cos(rot) - y * Math.sin(rot), e.cy + x * Math.sin(rot) + y * Math.cos(rot)]);
+    }
+    return lineStrip(pts);
+  }
+
+  // De Boor evaluation of a (rational) B-spline.
+  function splineEls(s, tol) {
+    var p = s.degree, k = s.knots, c = s.ctrl, w = s.weights;
+    if (c.length < 2) {
+      if (s.fit.length >= 2) return lineStrip(s.fit);
+      return [];
+    }
+    if (k.length !== c.length + p + 1) {
+      // Bad knot vector: use the control polygon so the shape is not lost.
+      return lineStrip(c);
+    }
+    function point(u) {
+      var span = p;
+      while (span < c.length - 1 && u >= k[span + 1]) span++;
+      var d = [];
+      for (var j = 0; j <= p; j++) {
+        var cp = c[span - p + j], ww = w.length === c.length ? w[span - p + j] : 1;
+        d.push([cp[0] * ww, cp[1] * ww, ww]);
+      }
+      for (var r = 1; r <= p; r++) {
+        for (var jj = p; jj >= r; jj--) {
+          var i = span - p + jj;
+          var den = k[i + p - r + 1] - k[i];
+          var alpha = den === 0 ? 0 : (u - k[i]) / den;
+          d[jj] = [(1 - alpha) * d[jj - 1][0] + alpha * d[jj][0], (1 - alpha) * d[jj - 1][1] + alpha * d[jj][1], (1 - alpha) * d[jj - 1][2] + alpha * d[jj][2]];
+        }
+      }
+      return [d[p][0] / d[p][2], d[p][1] / d[p][2]];
+    }
+    var u0 = k[p], u1 = k[c.length];
+    var poly = 0;
+    for (var i2 = 0; i2 + 1 < c.length; i2++) poly += dist(c[i2][0], c[i2][1], c[i2 + 1][0], c[i2 + 1][1]);
+    var n = Math.min(4000, Math.max(16, Math.ceil(poly / Math.max(0.2, Math.sqrt(tol) * 2))));
+    var pts = [];
+    for (var q = 0; q <= n; q++) pts.push(point(u0 + (u1 - u0) * q / n));
+    pts[n] = point(u1 - (u1 - u0) * 1e-9);
+    return lineStrip(pts);
+  }
+
+  function transformEl(e, tr) {
+    // tr: {sx, sy, rot (rad), dx, dy}
+    function P(x, y) {
+      var X = x * tr.sx, Y = y * tr.sy;
+      var c = Math.cos(tr.rot), s = Math.sin(tr.rot);
+      return [X * c - Y * s + tr.dx, X * s + Y * c + tr.dy];
+    }
+    var a = P(e.x1, e.y1), b = P(e.x2, e.y2);
+    if (e.t === 'L') return { t: 'L', x1: a[0], y1: a[1], x2: b[0], y2: b[1] };
+    var cc = P(e.cx, e.cy);
+    var mirror = (tr.sx < 0) !== (tr.sy < 0);
+    return { t: 'A', cx: cc[0], cy: cc[1], r: e.r * Math.abs(tr.sx), x1: a[0], y1: a[1], x2: b[0], y2: b[1], ccw: mirror ? !e.ccw : e.ccw };
+  }
+
+  function readDxf(text, opts) {
+    opts = opts || {};
+    var tol = opts.tolerance || 0.01;
+    var P = pairs(text);
+    var res = { els: [], warnings: [], units: null, skipped: {}, layers: {} };
+    var blocks = {};
+    var section = null, i = 0;
+    var target = null; // the list entities go into
+    var insUnits = null;
+
+    function skip(name) { res.skipped[name] = (res.skipped[name] || 0) + 1; }
+
+    // Reads one entity starting at P[i] (code 0, type) and returns its data.
+    function entity() {
+      var type = P[i][1];
+      var d = { type: type, layer: '0', v: [], knots: [], ctrl: [], weights: [], fit: [], flags: 0, ex: 1, sx: 1, sy: 1, rot: 0, ratio: 1, p0: 0, p1: TAU, degree: 3 };
+      var cur = null;
+      i++;
+      while (i < P.length && P[i][0] !== 0) {
+        var c = P[i][0], v = P[i][1], n = parseFloat(v);
+        if (c === 8) d.layer = v;
+        else if (c === 230) d.ex = n;
+        else if (type === 'LWPOLYLINE') {
+          if (c === 10) { cur = { x: n, y: 0, b: 0 }; d.v.push(cur); }
+          else if (c === 20 && cur) cur.y = n;
+          else if (c === 42 && cur) cur.b = n;
+          else if (c === 70) d.flags = n;
+        } else if (type === 'SPLINE') {
+          if (c === 70) d.flags = n;
+          else if (c === 71) d.degree = n;
+          else if (c === 40) d.knots.push(n);
+          else if (c === 41) d.weights.push(n);
+          else if (c === 10) d.ctrl.push([n, 0]);
+          else if (c === 20 && d.ctrl.length) d.ctrl[d.ctrl.length - 1][1] = n;
+          else if (c === 11) d.fit.push([n, 0]);
+          else if (c === 21 && d.fit.length) d.fit[d.fit.length - 1][1] = n;
+        } else {
+          if (c === 10) d.x = n; else if (c === 20) d.y = n;
+          else if (c === 11) d.x2 = n; else if (c === 21) d.y2 = n;
+          else if (c === 40) { if (type === 'ELLIPSE') d.ratio = n; else d.r = n; }
+          else if (c === 41) { if (type === 'ELLIPSE') d.p0 = n; else d.sx = n; }
+          else if (c === 42) { if (type === 'ELLIPSE') d.p1 = n; else if (type === 'VERTEX') d.b = n; else d.sy = n; }
+          else if (c === 50) { if (type === 'INSERT') d.rot = n; else d.a1 = n; }
+          else if (c === 51) d.a2 = n;
+          else if (c === 70) d.flags = n;
+          else if (c === 2) d.name = v;
+        }
+        i++;
+      }
+      return d;
+    }
+
+    function addEntity(d, list) {
+      var mirror = d.ex < 0;
+      function mx(x) { return mirror ? -x : x; }
+      var t = d.type;
+      if (t === 'LINE') {
+        if (isFinite(d.x) && isFinite(d.y) && isFinite(d.x2) && isFinite(d.y2) && dist(d.x, d.y, d.x2, d.y2) > 1e-7) list.push({ el: { t: 'L', x1: d.x, y1: d.y, x2: d.x2, y2: d.y2 }, layer: d.layer });
+      } else if (t === 'CIRCLE') {
+        if (d.r > 0) { var cs = circleEls(mx(d.x), d.y, d.r); for (var q = 0; q < cs.length; q++) list.push({ el: cs[q], layer: d.layer }); }
+      } else if (t === 'ARC') {
+        if (d.r > 0 && isFinite(d.a1) && isFinite(d.a2)) {
+          var a1 = d.a1 * Math.PI / 180, a2 = d.a2 * Math.PI / 180;
+          if (mirror) { var t1 = Math.PI - a2; a2 = Math.PI - a1; a1 = t1; }
+          var cx = mx(d.x);
+          var sweep = normAng(a2 - a1);
+          if (sweep < 1e-9) sweep = TAU;
+          if (sweep >= TAU - 1e-9) { var cs2 = circleEls(cx, d.y, d.r); list.push({ el: cs2[0], layer: d.layer }); list.push({ el: cs2[1], layer: d.layer }); }
+          // An extrusion of -1 mirrors X; the angles above are already
+          // mirrored and swapped, so the arc stays counter-clockwise.
+          else list.push({ el: arcEl(cx, d.y, d.r, a1, a1 + sweep, true), layer: d.layer });
+        }
+      } else if (t === 'LWPOLYLINE' || t === 'POLYLINE') {
+        var pts = d.v;
+        if (mirror) for (var k = 0; k < pts.length; k++) { pts[k] = { x: -pts[k].x, y: pts[k].y, b: -(pts[k].b || 0) }; }
+        var els = polyEls(pts, (d.flags & 1) === 1);
+        for (var e = 0; e < els.length; e++) list.push({ el: els[e], layer: d.layer });
+      } else if (t === 'ELLIPSE') {
+        var ee = ellipseEls({ cx: d.x, cy: d.y, mx: d.x2, my: d.y2, ratio: d.ratio, p0: d.p0, p1: d.p1 }, tol);
+        for (var e2 = 0; e2 < ee.length; e2++) list.push({ el: ee[e2], layer: d.layer });
+      } else if (t === 'SPLINE') {
+        var se = splineEls(d, tol);
+        for (var e3 = 0; e3 < se.length; e3++) list.push({ el: se[e3], layer: d.layer });
+        if ((d.flags & 1) === 1 && se.length) {
+          var f = se[0], l = se[se.length - 1];
+          if (dist(f.x1, f.y1, l.x2, l.y2) > 1e-7) list.push({ el: { t: 'L', x1: l.x2, y1: l.y2, x2: f.x1, y2: f.y1 }, layer: d.layer });
+        }
+      } else if (t === 'INSERT') {
+        list.push({ insert: d });
+      } else if (t !== 'SEQEND' && t !== 'VERTEX' && t !== 'ENDBLK' && t !== 'ATTRIB' && t !== 'ATTDEF') {
+        skip(t);
+      }
+    }
+
+    function readEntities(list, endMarker) {
+      while (i < P.length) {
+        if (P[i][0] !== 0) { i++; continue; }
+        var type = P[i][1];
+        if (type === endMarker || type === 'ENDSEC') return;
+        if (type === 'POLYLINE') {
+          var head = entity();
+          var pts = [];
+          while (i < P.length && P[i][0] === 0 && P[i][1] === 'VERTEX') {
+            var vx = entity();
+            if ((vx.flags & 16) === 0 && isFinite(vx.x) && isFinite(vx.y)) pts.push({ x: vx.x, y: vx.y, b: vx.b || 0 });
+          }
+          if (i < P.length && P[i][0] === 0 && P[i][1] === 'SEQEND') entity();
+          if ((head.flags & (16 | 64)) !== 0) { skip('POLYLINE (mesh)'); continue; }
+          head.v = pts;
+          addEntity(head, list);
+          continue;
+        }
+        addEntity(entity(), list);
+      }
+    }
+
+    while (i < P.length) {
+      var c0 = P[i][0], v0 = P[i][1];
+      if (c0 === 0 && v0 === 'SECTION') { i++; section = P[i] && P[i][0] === 2 ? P[i][1] : null; i++; continue; }
+      if (c0 === 0 && v0 === 'ENDSEC') { section = null; i++; continue; }
+      if (section === 'HEADER' && c0 === 9 && v0 === '$INSUNITS') {
+        if (P[i + 1] && P[i + 1][0] === 70) insUnits = parseInt(P[i + 1][1], 10);
+        i += 2; continue;
+      }
+      if (section === 'BLOCKS' && c0 === 0 && v0 === 'BLOCK') {
+        var b = entity();
+        var list = [];
+        readEntities(list, 'ENDBLK');
+        if (i < P.length && P[i][1] === 'ENDBLK') entity();
+        blocks[b.name || ''] = { items: list, bx: b.x || 0, by: b.y || 0 };
+        continue;
+      }
+      if (section === 'ENTITIES' && c0 === 0) {
+        var top = [];
+        readEntities(top, 'ENDSEC');
+        target = top;
+        continue;
+      }
+      i++;
+    }
+    target = target || [];
+
+    // Expand block inserts (nested up to 8 deep).
+    function expand(list, tr, depth, out) {
+      for (var q = 0; q < list.length; q++) {
+        var it = list[q];
+        if (it.insert) {
+          var d = it.insert, blk = blocks[d.name || ''];
+          if (!blk) { res.warnings.push('A block named ' + (d.name || '?') + ' is used but not defined.'); continue; }
+          if (depth >= 8) { res.warnings.push('Blocks nested too deep were skipped.'); continue; }
+          var inner = { sx: d.sx || 1, sy: d.sy || 1, rot: (d.rot || 0) * Math.PI / 180, dx: d.x || 0, dy: d.y || 0 };
+          var base = { sx: 1, sy: 1, rot: 0, dx: -blk.bx, dy: -blk.by };
+          var sub = [];
+          expand(blk.items, null, depth + 1, sub);
+          for (var s = 0; s < sub.length; s++) {
+            var el = transformEl(transformEl(sub[s].el, base), inner);
+            out.push({ el: tr ? transformEl(el, tr) : el, layer: sub[s].layer });
+          }
+        } else out.push({ el: tr ? transformEl(it.el, tr) : it.el, layer: it.layer });
+      }
+    }
+    var flat = [];
+    expand(target, null, 0, flat);
+
+    var scale = 1;
+    if (opts.units === 'in') scale = 25.4;
+    else if (opts.units === 'mm') scale = 1;
+    else if (insUnits !== null && UNIT_MM[insUnits]) scale = UNIT_MM[insUnits];
+    res.units = insUnits !== null && UNIT_MM[insUnits] ? (insUnits === 1 ? 'in' : insUnits === 4 ? 'mm' : 'other') : null;
+    res.scale = scale;
+    var skipLayers = opts.skipLayers || {};
+    var huge = 0;
+    // Coordinates beyond 10 km, or not numbers at all, are a broken drawing.
+    function sane(e) {
+      var ks = e.t === 'L' ? ['x1', 'y1', 'x2', 'y2'] : ['x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r'];
+      for (var q = 0; q < ks.length; q++) { var v = e[ks[q]]; if (typeof v !== 'number' || !isFinite(v) || Math.abs(v) > 1e7) return false; }
+      return e.t === 'L' ? dist(e.x1, e.y1, e.x2, e.y2) > 1e-7 : e.r > 1e-6;
+    }
+    for (var f = 0; f < flat.length; f++) {
+      var ly = flat[f].layer;
+      res.layers[ly] = (res.layers[ly] || 0) + 1;
+      if (skipLayers[ly]) continue;
+      var el2 = flat[f].el;
+      if (scale !== 1) el2 = transformEl(el2, { sx: scale, sy: scale, rot: 0, dx: 0, dy: 0 });
+      if (!sane(el2)) { huge++; continue; }
+      res.els.push(el2);
+    }
+    if (huge) res.warnings.push(huge + (huge === 1 ? ' piece has' : ' pieces have') + ' coordinates that are not numbers or lie more than 10 km away, and will not be cut.');
+    for (var name in res.skipped) if (Object.prototype.hasOwnProperty.call(res.skipped, name)) {
+      res.warnings.push(res.skipped[name] + ' ' + name + (res.skipped[name] > 1 ? ' entities were' : ' entity was') + ' not cut (only lines, arcs, circles, polylines, ellipses and splines are).');
+    }
+    return res;
+  }
+
+  // ---------------------------------------------------------------- geometry
+  function sweepOf(e) {
+    var a1 = Math.atan2(e.y1 - e.cy, e.x1 - e.cx), a2 = Math.atan2(e.y2 - e.cy, e.x2 - e.cx);
+    var s = e.ccw ? normAng(a2 - a1) : normAng(a1 - a2);
+    if (s < 1e-9 && dist(e.x1, e.y1, e.x2, e.y2) < 1e-7) s = TAU;
+    return s;
+  }
+  function lenOf(e) { return e.t === 'L' ? dist(e.x1, e.y1, e.x2, e.y2) : e.r * sweepOf(e); }
+  function reverseEl(e) {
+    return e.t === 'L' ? { t: 'L', x1: e.x2, y1: e.y2, x2: e.x1, y2: e.y1 } : { t: 'A', cx: e.cx, cy: e.cy, r: e.r, x1: e.x2, y1: e.y2, x2: e.x1, y2: e.y1, ccw: !e.ccw };
+  }
+  // Unit tangent at the start (at=0) or end (at=1).
+  function tangent(e, atEnd) {
+    if (e.t === 'L') { var l = dist(e.x1, e.y1, e.x2, e.y2) || 1; return [(e.x2 - e.x1) / l, (e.y2 - e.y1) / l]; }
+    var px = atEnd ? e.x2 : e.x1, py = atEnd ? e.y2 : e.y1;
+    var rx = (px - e.cx) / e.r, ry = (py - e.cy) / e.r;
+    return e.ccw ? [-ry, rx] : [ry, -rx];
+  }
+  // Point at a length along the element.
+  function pointAt(e, s) {
+    if (e.t === 'L') { var l = lenOf(e) || 1; var f = s / l; return [e.x1 + (e.x2 - e.x1) * f, e.y1 + (e.y2 - e.y1) * f]; }
+    var a1 = Math.atan2(e.y1 - e.cy, e.x1 - e.cx);
+    var a = a1 + (e.ccw ? 1 : -1) * s / e.r;
+    return [e.cx + e.r * Math.cos(a), e.cy + e.r * Math.sin(a)];
+  }
+  // The part of an element between two lengths.
+  function sub(e, s0, s1) {
+    var a = pointAt(e, s0), b = pointAt(e, s1);
+    if (e.t === 'L') return { t: 'L', x1: a[0], y1: a[1], x2: b[0], y2: b[1] };
+    return { t: 'A', cx: e.cx, cy: e.cy, r: e.r, x1: a[0], y1: a[1], x2: b[0], y2: b[1], ccw: e.ccw };
+  }
+  function flatten(els, tol) {
+    var pts = [];
+    for (var i = 0; i < els.length; i++) {
+      var e = els[i];
+      if (i === 0) pts.push([e.x1, e.y1]);
+      if (e.t === 'L') pts.push([e.x2, e.y2]);
+      else {
+        var sw = sweepOf(e);
+        var step = 2 * Math.acos(Math.max(-1, 1 - tol / e.r));
+        var n = Math.max(2, Math.ceil(sw / Math.max(step, 0.01)));
+        for (var k = 1; k <= n; k++) pts.push(pointAt(e, e.r * sw * k / n));
+      }
+    }
+    return pts;
+  }
+  function polyArea(pts) {
+    var a = 0;
+    for (var i = 0; i < pts.length; i++) { var p = pts[i], q = pts[(i + 1) % pts.length]; a += p[0] * q[1] - q[0] * p[1]; }
+    return a / 2;
+  }
+  function inside(pt, poly) {
+    var c = false, x = pt[0], y = pt[1];
+    for (var i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      var xi = poly[i][0], yi = poly[i][1], xj = poly[j][0], yj = poly[j][1];
+      if (((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi)) c = !c;
+    }
+    return c;
+  }
+  function bbox(pts) {
+    var b = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+    for (var i = 0; i < pts.length; i++) {
+      if (pts[i][0] < b.x0) b.x0 = pts[i][0]; if (pts[i][0] > b.x1) b.x1 = pts[i][0];
+      if (pts[i][1] < b.y0) b.y0 = pts[i][1]; if (pts[i][1] > b.y1) b.y1 = pts[i][1];
+    }
+    return b;
+  }
+
+  // ---------------------------------------------------------------- chaining
+  function chain(els, tol) {
+    tol = tol || 0.02;
+    var cell = Math.max(tol * 4, 0.05);
+    var grid = {};
+    function key(x, y) { return Math.floor(x / cell) + ',' + Math.floor(y / cell); }
+    function addPt(idx, end) {
+      var e = els[idx], x = end ? e.x2 : e.x1, y = end ? e.y2 : e.y1, k = key(x, y);
+      (grid[k] = grid[k] || []).push([idx, end]);
+    }
+    for (var i = 0; i < els.length; i++) { addPt(i, false); addPt(i, true); }
+    var used = [];
+    function findNear(x, y, notIdx) {
+      var gx = Math.floor(x / cell), gy = Math.floor(y / cell), best = null, bd = tol;
+      for (var dx = -1; dx <= 1; dx++) for (var dy = -1; dy <= 1; dy++) {
+        var list = grid[(gx + dx) + ',' + (gy + dy)];
+        if (!list) continue;
+        for (var q = 0; q < list.length; q++) {
+          var it = list[q];
+          if (used[it[0]] || it[0] === notIdx) continue;
+          var e = els[it[0]];
+          var d = it[1] ? dist(x, y, e.x2, e.y2) : dist(x, y, e.x1, e.y1);
+          if (d <= bd) { bd = d; best = it; }
+        }
+      }
+      return best;
+    }
+    var out = [];
+    for (var s = 0; s < els.length; s++) {
+      if (used[s]) continue;
+      used[s] = true;
+      var path = [els[s]];
+      // Grow forwards, then backwards.
+      for (var dir = 0; dir < 2; dir++) {
+        for (;;) {
+          var end = dir === 0 ? path[path.length - 1] : path[0];
+          var x = dir === 0 ? end.x2 : end.x1, y = dir === 0 ? end.y2 : end.y1;
+          var first = dir === 0 ? path[0] : path[path.length - 1];
+          if (path.length > 1 && dist(x, y, dir === 0 ? first.x1 : first.x2, dir === 0 ? first.y1 : first.y2) <= tol) break;
+          var nb = findNear(x, y, -1);
+          if (!nb) break;
+          used[nb[0]] = true;
+          var e = els[nb[0]];
+          if (dir === 0) path.push(nb[1] ? reverseEl(e) : e);
+          else path.unshift(nb[1] ? e : reverseEl(e));
+        }
+      }
+      var f = path[0], l = path[path.length - 1];
+      var closed = dist(f.x1, f.y1, l.x2, l.y2) <= tol && (path.length > 1 || (path[0].t === 'A' && sweepOf(path[0]) > Math.PI));
+      // Snap the joints together so the path has no tiny gaps.
+      for (var j = 1; j < path.length; j++) { path[j] = snapStart(path[j], path[j - 1].x2, path[j - 1].y2); }
+      if (closed) path[path.length - 1] = snapEnd(path[path.length - 1], path[0].x1, path[0].y1);
+      out.push({ els: path, closed: closed });
+    }
+    return out;
+  }
+  function snapStart(e, x, y) { var c = copy(e); c.x1 = x; c.y1 = y; return c; }
+  function snapEnd(e, x, y) { var c = copy(e); c.x2 = x; c.y2 = y; return c; }
+  function copy(e) { var o = {}; for (var k in e) if (Object.prototype.hasOwnProperty.call(e, k)) o[k] = e[k]; return o; }
+
+  // ---------------------------------------------------------------- offset
+  // Offsets a closed contour to its left by k (the scrap side, see plan()).
+  function offsetEl(e, k) {
+    if (e.t === 'L') {
+      var t = tangent(e, false), nx = -t[1] * k, ny = t[0] * k;
+      return { t: 'L', x1: e.x1 + nx, y1: e.y1 + ny, x2: e.x2 + nx, y2: e.y2 + ny };
+    }
+    var r = e.ccw ? e.r - k : e.r + k;
+    if (r <= 1e-6) return null;
+    var f = r / e.r;
+    return { t: 'A', cx: e.cx, cy: e.cy, r: r, x1: e.cx + (e.x1 - e.cx) * f, y1: e.cy + (e.y1 - e.cy) * f, x2: e.cx + (e.x2 - e.cx) * f, y2: e.cy + (e.y2 - e.cy) * f, ccw: e.ccw };
+  }
+  function cross(a, b) { return a[0] * b[1] - a[1] * b[0]; }
+
+  // Intersections of two elements' full lines / circles.
+  function intersect(a, b) {
+    if (a.t === 'L' && b.t === 'L') {
+      var d1 = [a.x2 - a.x1, a.y2 - a.y1], d2 = [b.x2 - b.x1, b.y2 - b.y1];
+      var den = cross(d1, d2);
+      if (Math.abs(den) < 1e-12) return [];
+      var t = cross([b.x1 - a.x1, b.y1 - a.y1], d2) / den;
+      return [[a.x1 + d1[0] * t, a.y1 + d1[1] * t]];
+    }
+    if (a.t === 'A' && b.t === 'A') {
+      var dx = b.cx - a.cx, dy = b.cy - a.cy, d = Math.sqrt(dx * dx + dy * dy);
+      if (d < 1e-12 || d > a.r + b.r + 1e-9 || d < Math.abs(a.r - b.r) - 1e-9) return [];
+      var aa = (a.r * a.r - b.r * b.r + d * d) / (2 * d);
+      var h = Math.sqrt(Math.max(0, a.r * a.r - aa * aa));
+      var mx = a.cx + aa * dx / d, my = a.cy + aa * dy / d;
+      return [[mx + h * dy / d, my - h * dx / d], [mx - h * dy / d, my + h * dx / d]];
+    }
+    var L = a.t === 'L' ? a : b, C = a.t === 'L' ? b : a;
+    var ux = L.x2 - L.x1, uy = L.y2 - L.y1, ul = Math.sqrt(ux * ux + uy * uy) || 1;
+    ux /= ul; uy /= ul;
+    var fx = L.x1 - C.cx, fy = L.y1 - C.cy;
+    var bq = fx * ux + fy * uy, cq = fx * fx + fy * fy - C.r * C.r;
+    var disc = bq * bq - cq;
+    if (disc < -1e-12) return [];
+    var sq = Math.sqrt(Math.max(0, disc));
+    return [[L.x1 + ux * (-bq + sq), L.y1 + uy * (-bq + sq)], [L.x1 + ux * (-bq - sq), L.y1 + uy * (-bq - sq)]];
+  }
+
+  function offsetContour(els, k, warn) {
+    if (Math.abs(k) < 1e-9) return els.slice();
+    var src = [], off = [];
+    for (var i = 0; i < els.length; i++) {
+      var o = offsetEl(els[i], k);
+      if (o) { src.push(els[i]); off.push(o); }
+    }
+    if (!off.length) { warn('A contour smaller than the kerf was left as drawn.'); return els.slice(); }
+    var n = off.length, out = [];
+    // Joints: trim where the offsets overlap, add an arc where they part.
+    var starts = [], ends = [], joins = [];
+    for (var j = 0; j < n; j++) { starts[j] = [off[j].x1, off[j].y1]; ends[j] = [off[j].x2, off[j].y2]; joins[j] = null; }
+    for (var q = 0; q < n; q++) {
+      var a = off[q], b = off[(q + 1) % n], s = src[q];
+      var ax = ends[q][0], ay = ends[q][1], bx = starts[(q + 1) % n][0], by = starts[(q + 1) % n][1];
+      if (dist(ax, ay, bx, by) < 1e-6) continue;
+      var vx = s.x2, vy = s.y2;
+      var turn = cross(tangent(s, true), tangent(src[(q + 1) % n], false));
+      if (turn * k < 0) {
+        // The offset side is outside the corner: a round joint about the vertex.
+        joins[q] = { t: 'A', cx: vx, cy: vy, r: Math.abs(k), x1: ax, y1: ay, x2: bx, y2: by, ccw: k < 0 };
+      } else {
+        var pts = intersect(a, b), best = null, bd = Infinity;
+        for (var p = 0; p < pts.length; p++) { var dd = dist(pts[p][0], pts[p][1], vx, vy); if (dd < bd) { bd = dd; best = pts[p]; } }
+        if (best && bd < Math.abs(k) * 50 + 1) { ends[q] = best; starts[(q + 1) % n] = best; }
+        else joins[q] = { t: 'L', x1: ax, y1: ay, x2: bx, y2: by };
+      }
+    }
+    var flipped = 0;
+    for (var m = 0; m < n; m++) {
+      var e = copy(off[m]);
+      e.x1 = starts[m][0]; e.y1 = starts[m][1]; e.x2 = ends[m][0]; e.y2 = ends[m][1];
+      if (e.t === 'L') {
+        var t0 = tangent(off[m], false);
+        if ((e.x2 - e.x1) * t0[0] + (e.y2 - e.y1) * t0[1] < -1e-6) { flipped++; e = { t: 'L', x1: e.x1, y1: e.y1, x2: e.x1, y2: e.y1 }; }
+      } else if (sweepOf(e) > sweepOf(off[m]) + 1e-6 && sweepOf(off[m]) < Math.PI) { flipped++; e = { t: 'L', x1: e.x1, y1: e.y1, x2: e.x2, y2: e.y2 }; }
+      if (lenOf(e) > 1e-7) out.push(e);
+      if (joins[m] && lenOf(joins[m]) > 1e-7) out.push(joins[m]);
+    }
+    if (flipped) warn('A detail smaller than the kerf could not be offset cleanly. Check the preview.');
+    // Make the joints exact.
+    for (var z = 1; z < out.length; z++) out[z] = snapStart(out[z], out[z - 1].x2, out[z - 1].y2);
+    if (out.length) out[out.length - 1] = snapEnd(out[out.length - 1], out[0].x1, out[0].y1);
+    return out;
+  }
+
+  // ---------------------------------------------------------------- helpers on paths
+  function pathLength(els) { var s = 0; for (var i = 0; i < els.length; i++) s += lenOf(els[i]); return s; }
+  // Pieces of a path between two lengths.
+  function slice(els, s0, s1) {
+    var out = [], acc = 0;
+    for (var i = 0; i < els.length && acc < s1 - 1e-9; i++) {
+      var l = lenOf(els[i]);
+      var a = Math.max(0, s0 - acc), b = Math.min(l, s1 - acc);
+      if (b - a > 1e-7) out.push(a <= 1e-9 && b >= l - 1e-9 ? els[i] : sub(els[i], a, b));
+      acc += l;
+    }
+    return out;
+  }
+  // Rotates a closed path so it begins at length s.
+  function rotateTo(els, s) {
+    var L = pathLength(els);
+    if (s <= 1e-7 || s >= L - 1e-7) return els.slice();
+    return slice(els, s, L).concat(slice(els, 0, s));
+  }
+  function startLength(els) {
+    // The middle of the longest straight piece, else the start of the path.
+    var best = -1, bl = 0, acc = 0, at = 0;
+    for (var i = 0; i < els.length; i++) {
+      var l = lenOf(els[i]);
+      if (els[i].t === 'L' && l > bl) { bl = l; best = i; at = acc + l / 2; }
+      acc += l;
+    }
+    return best >= 0 ? at : 0;
+  }
+  // Distance from a point along a direction to the first crossing of the path.
+  function rayHit(px, py, dx, dy, poly) {
+    var best = Infinity;
+    for (var i = 0; i < poly.length - 1; i++) {
+      var ax = poly[i][0], ay = poly[i][1], bx = poly[i + 1][0], by = poly[i + 1][1];
+      var ex = bx - ax, ey = by - ay;
+      var den = dx * ey - dy * ex;
+      if (Math.abs(den) < 1e-12) continue;
+      var t = ((ax - px) * ey - (ay - py) * ex) / den;
+      var u = ((ax - px) * dy - (ay - py) * dx) / den;
+      if (t > 1e-6 && u >= -1e-9 && u <= 1 + 1e-9 && t < best) best = t;
+    }
+    return best;
+  }
+
+  // ---------------------------------------------------------------- plan
+  // Builds the cut list: contours, kerf, leads, order.
+  // o: { tol, kerf, leadIn, leadType ('line'|'arc'|'none'), leadOut, overcut,
+  //      origin ('lowerLeft'|'drawing'), copiesX, copiesY, gapX, gapY, order ('nearest'|'rows'),
+  //      smallHole (diameter below which holes are skipped, 0 = cut all), openPaths ('cut'|'skip') }
+  function plan(els, o) {
+    var warnings = [];
+    var warnSeen = {};
+    function warn(m) { if (!warnSeen[m]) { warnSeen[m] = true; warnings.push(m); } }
+    var tol = o.joinTol || 0.05;
+    var chains = chain(els, tol);
+    var contours = [];
+    var openCount = 0;
+    for (var i = 0; i < chains.length; i++) {
+      var c = chains[i];
+      if (!c.closed) { openCount++; if (o.openPaths !== 'skip') contours.push({ els: c.els, closed: false }); continue; }
+      var poly = flatten(c.els, 0.02);
+      var area = polyArea(poly);
+      if (Math.abs(area) < 1e-6) { openCount++; continue; }
+      contours.push({ els: c.els, closed: true, poly: poly, area: Math.abs(area), ccw: area > 0, box: bbox(poly) });
+    }
+    if (openCount) warn(openCount + (openCount === 1 ? ' open path' : ' open paths') + (o.openPaths === 'skip' ? ' (not closed) will not be cut.' : ' (not closed) will be cut along the line, without kerf or lead-in.'));
+    // Nesting depth: how many closed contours hold each one.
+    var closed = [];
+    for (var a = 0; a < contours.length; a++) if (contours[a].closed) closed.push(contours[a]);
+    closed.sort(function (p, q) { return q.area - p.area; });
+    for (var b = 0; b < closed.length; b++) {
+      var cb = closed[b];
+      var pt = cb.poly[0];
+      var depth = 0, parent = null;
+      for (var d = 0; d < b; d++) {
+        var cd = closed[d];
+        if (pt[0] < cd.box.x0 || pt[0] > cd.box.x1 || pt[1] < cd.box.y0 || pt[1] > cd.box.y1) continue;
+        // Use a point a little inside the contour's own first piece, so a
+        // shared edge does not decide.
+        if (inside(pt, cd.poly) && inside(cb.poly[Math.floor(cb.poly.length / 2)], cd.poly)) { depth++; if (!parent || cd.area < parent.area) parent = cd; }
+      }
+      cb.depth = depth; cb.parent = parent; cb.hole = depth % 2 === 1;
+    }
+    // Direction: outer contours clockwise, holes counter-clockwise, so the
+    // material is always on the right and the scrap on the left.
+    var smallHole = o.smallHole || 0;
+    var skippedHoles = 0;
+    var cuts = [];
+    for (var e = 0; e < contours.length; e++) {
+      var ct = contours[e];
+      var path = ct.els;
+      if (ct.closed) {
+        var wantCcw = ct.hole;
+        if (ct.ccw !== wantCcw) { var rev = []; for (var r = path.length - 1; r >= 0; r--) rev.push(reverseEl(path[r])); path = rev; }
+        if (ct.hole && smallHole > 0) {
+          var w = Math.min(ct.box.x1 - ct.box.x0, ct.box.y1 - ct.box.y0);
+          if (w < smallHole) { skippedHoles++; continue; }
+        }
+      }
+      cuts.push({ src: path, closed: ct.closed, hole: !!ct.hole, depth: ct.depth || 0, parent: ct.parent || null, contour: ct, box: ct.box || bbox(flatten(path, 0.05)) });
+    }
+    if (skippedHoles) warn(skippedHoles + (skippedHoles === 1 ? ' hole is' : ' holes are') + ' smaller than ' + smallHole + ' mm and will not be cut.');
+
+    // Placement: move the drawing so its lower left corner is at X0 Y0.
+    var all = bbox(flatten(els.length ? els : [{ t: 'L', x1: 0, y1: 0, x2: 0, y2: 0 }], 0.1));
+    var shiftX = o.origin === 'drawing' ? 0 : -all.x0, shiftY = o.origin === 'drawing' ? 0 : -all.y0;
+    var width = all.x1 - all.x0, height = all.y1 - all.y0;
+    var nx = Math.max(1, Math.min(50, Math.round(o.copiesX || 1))), ny = Math.max(1, Math.min(50, Math.round(o.copiesY || 1)));
+    var gx = o.gapX === undefined ? 5 : o.gapX, gy = o.gapY === undefined ? 5 : o.gapY;
+
+    // Parts: an outer contour and the holes straight inside it.
+    var k = (o.kerf || 0) / 2;
+    var parts = [];
+    for (var cx = 0; cx < nx; cx++) for (var cy = 0; cy < ny; cy++) {
+      var tr = { sx: 1, sy: 1, rot: 0, dx: shiftX + cx * (width + gx), dy: shiftY + cy * (height + gy) };
+      var byContour = [];
+      for (var u = 0; u < cuts.length; u++) {
+        var cu = cuts[u];
+        var moved = [];
+        for (var m = 0; m < cu.src.length; m++) moved.push(transformEl(cu.src[m], tr));
+        byContour.push({ els: moved, closed: cu.closed, hole: cu.hole, contour: cu.contour, parent: cu.parent, box: { x0: cu.box.x0 + tr.dx, y0: cu.box.y0 + tr.dy, x1: cu.box.x1 + tr.dx, y1: cu.box.y1 + tr.dy } });
+      }
+      // Group holes under their outer contour.
+      var outers = [], loose = [];
+      for (var v = 0; v < byContour.length; v++) if (byContour[v].closed && !byContour[v].hole) { byContour[v].holes = []; outers.push(byContour[v]); }
+      for (var x = 0; x < byContour.length; x++) {
+        var it = byContour[x];
+        if (!it.closed) { loose.push(it); continue; }
+        if (!it.hole) continue;
+        var owner = null;
+        for (var y = 0; y < outers.length; y++) if (outers[y].contour === it.parent) owner = outers[y];
+        if (owner) owner.holes.push(it); else loose.push(it);
+      }
+      for (var z = 0; z < outers.length; z++) parts.push({ outer: outers[z], holes: outers[z].holes });
+      for (var lz = 0; lz < loose.length; lz++) parts.push({ outer: null, holes: [loose[lz]] });
+    }
+
+    // Order the parts, then the holes inside each part.
+    function center(b) { return [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2]; }
+    function nearestOrder(items, getBox, from) {
+      var left = items.slice(), out = [], px = from[0], py = from[1];
+      while (left.length) {
+        var bi = 0, bd = Infinity;
+        for (var q = 0; q < left.length; q++) { var c0 = center(getBox(left[q])); var dd = dist(px, py, c0[0], c0[1]); if (dd < bd) { bd = dd; bi = q; } }
+        var pick = left.splice(bi, 1)[0];
+        out.push(pick);
+        var cc = center(getBox(pick)); px = cc[0]; py = cc[1];
+      }
+      return out;
+    }
+    function partBox(p) { return p.outer ? p.outer.box : p.holes[0].box; }
+    if (o.order === 'rows') {
+      var band = Math.max(10, height / 2 || 10);
+      parts.sort(function (p, q) {
+        var bp = partBox(p), bq = partBox(q);
+        var rp = Math.floor(bp.y0 / band), rq = Math.floor(bq.y0 / band);
+        if (rp !== rq) return rp - rq;
+        return (rp % 2 === 0 ? 1 : -1) * (bp.x0 - bq.x0);
+      });
+    } else parts = nearestOrder(parts, partBox, [0, 0]);
+    // Open paths (often marking lines) go first, while the sheet is whole.
+    // Then a part inside another part's hole goes before that hole: once the
+    // hole is cut, its slug, with the part on it, can drop or tilt. Deepest
+    // first; the order above is kept within each depth.
+    function partDepth(p) { return p.outer ? (p.outer.contour.depth || 0) : 1e6; }
+    var idx = [];
+    for (var pd = 0; pd < parts.length; pd++) idx.push(pd);
+    idx.sort(function (p, q) { return (partDepth(parts[q]) - partDepth(parts[p])) || (p - q); });
+    var sorted = [];
+    for (var pe = 0; pe < idx.length; pe++) sorted.push(parts[idx[pe]]);
+    parts = sorted;
+
+    var list = [];
+    var pos = [0, 0];
+    for (var pi = 0; pi < parts.length; pi++) {
+      var holes = nearestOrder(parts[pi].holes, function (h) { return h.box; }, pos);
+      for (var hi = 0; hi < holes.length; hi++) list.push(holes[hi]);
+      if (parts[pi].outer) list.push(parts[pi].outer);
+      if (list.length) { var lb = list[list.length - 1].box; pos = center(lb); }
+    }
+
+    // Kerf, start point and leads for each contour.
+    var out = [];
+    for (var li = 0; li < list.length; li++) {
+      var ci = list[li];
+      out.push(prepare(ci, k, o, warn));
+    }
+    return { cuts: out, warnings: warnings, box: { x0: all.x0 + shiftX, y0: all.y0 + shiftY, x1: all.x0 + shiftX + width * nx + gx * (nx - 1), y1: all.y0 + shiftY + height * ny + gy * (ny - 1) } };
+  }
+
+  function prepare(ci, k, o, warn) {
+    if (!ci.closed) {
+      return { path: ci.els, lead: [], out: [], hole: false, closed: false, pierce: [ci.els[0].x1, ci.els[0].y1] };
+    }
+    var path = offsetContour(ci.els, k, warn);
+    path = rotateTo(path, startLength(path));
+    if (!path.length) return { path: [], lead: [], out: [], hole: ci.hole, closed: true, pierce: [0, 0], length: 0 };
+    var s = [path[0].x1, path[0].y1];
+    var t = tangent(path[0], false);
+    var n = [-t[1], t[0]]; // left: the scrap side
+    var leadLen = o.leadIn === undefined ? 2 : o.leadIn;
+    var type = o.leadType || 'line';
+    if (type === 'none') leadLen = 0;
+    if (ci.hole && leadLen > 0) {
+      // Keep the lead inside the hole: at most 40 % of the way across.
+      var room = rayHit(s[0] + n[0] * 1e-4, s[1] + n[1] * 1e-4, n[0], n[1], flatten(path, 0.02));
+      if (isFinite(room)) {
+        var max = room * 0.4;
+        if (type === 'arc') max = room * 0.25;
+        if (leadLen > max) {
+          if (max < 0.2) { leadLen = 0; warn('A hole is too small for a lead-in; it is pierced on the line.'); }
+          else { leadLen = max; warn('Lead-ins of small holes were shortened to fit.'); }
+        }
+      }
+    }
+    var lead = [];
+    if (leadLen > 0) {
+      if (type === 'arc') {
+        var R = leadLen;
+        var c = [s[0] + n[0] * R, s[1] + n[1] * R];
+        var p0 = [c[0] - t[0] * R, c[1] - t[1] * R];
+        // From p0 around c to s, arriving along the cut (counter-clockwise).
+        lead = [{ t: 'A', cx: c[0], cy: c[1], r: R, x1: p0[0], y1: p0[1], x2: s[0], y2: s[1], ccw: true }];
+      } else {
+        lead = [{ t: 'L', x1: s[0] + n[0] * leadLen, y1: s[1] + n[1] * leadLen, x2: s[0], y2: s[1] }];
+      }
+    }
+    // Overcut past the start, or stop short of it (a holding tab).
+    var oc = o.overcut || 0;
+    var L = pathLength(path);
+    var cut = path;
+    var tail = [];
+    if (oc > 0) tail = slice(path, 0, Math.min(oc, L * 0.5));
+    else if (oc < 0) cut = slice(path, 0, Math.max(L * 0.5, L + oc));
+    var full = cut.concat(tail);
+    var outLead = [];
+    var lo = o.leadOut || 0;
+    if (lo > 0 && full.length) {
+      var last = full[full.length - 1];
+      var te = tangent(last, true), ne = [-te[1], te[0]];
+      var room2 = ci.hole ? rayHit(last.x2 + ne[0] * 1e-4, last.y2 + ne[1] * 1e-4, ne[0], ne[1], flatten(path, 0.02)) : Infinity;
+      var len2 = Math.min(lo, isFinite(room2) ? room2 * 0.4 : lo);
+      if (len2 > 0.05) outLead.push({ t: 'L', x1: last.x2, y1: last.y2, x2: last.x2 + ne[0] * len2, y2: last.y2 + ne[1] * len2 });
+    }
+    var start = lead.length ? [lead[0].x1, lead[0].y1] : s;
+    return { path: full, lead: lead, out: outLead, hole: ci.hole, closed: true, pierce: start, length: L };
+  }
+
+  // ---------------------------------------------------------------- G-code
+  // mat: laser material (power %, speed, gas, pressure, focus, cutHeight,
+  //   pierceHeight, pierceDelay, thc, mode, and the 0.3.0 fields below).
+  // g: { sMax, plugin (true: grblHAL plasma plugin does pierce and height),
+  //   gasSwitch ('M8'|'M7'|'P3'|'manual'), focus (fn(mm) -> {line, error}),
+  //   pressure (fn(bar) -> {line} or null), microJoints {count, width},
+  //   cooling {angle, delay}, name, file, version, materialLine }
+  function corners(els, maxAngleDeg) {
+    // Lengths along the path where it turns sharper than the angle.
+    var out = [], acc = 0;
+    if (!(maxAngleDeg > 0)) return out;
+    for (var i = 0; i + 1 < els.length; i++) {
+      acc += lenOf(els[i]);
+      var a = tangent(els[i], true), b = tangent(els[i + 1], false);
+      var ang = Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1]))) * 180 / Math.PI;
+      // ang is the change of direction; the corner angle is 180 - ang.
+      if (180 - ang < maxAngleDeg) out.push(acc);
+    }
+    return out;
+  }
+
+  function emitter(lines) {
+    var cur = { x: null, y: null, f: null, s: null };
+    function xy(x, y) { return ' X' + f4(x) + ' Y' + f4(y); }
+    return {
+      move: function (e, f, s) {
+        var w = '';
+        if (e.t === 'L') w = 'G1' + xy(e.x2, e.y2);
+        else w = (e.ccw ? 'G3' : 'G2') + xy(e.x2, e.y2) + ' I' + f4(e.cx - e.x1) + ' J' + f4(e.cy - e.y1);
+        if (f !== cur.f) { w += ' F' + f4(f); cur.f = f; }
+        if (s !== cur.s) { w += ' S' + f4(s); cur.s = s; }
+        lines.push(w);
+        cur.x = e.x2; cur.y = e.y2;
+      },
+      rapid: function (x, y) { lines.push('G0' + xy(x, y)); cur.x = x; cur.y = y; },
+      setS: function (s) { cur.s = s; },
+      reset: function () { cur.f = null; cur.s = null; },
+      cur: cur
+    };
+  }
+
+  function gasOn(sw) {
+    if (sw === 'M8') return 'M8';
+    if (sw === 'M7') return 'M7';
+    if (/^P\d+$/.test(sw)) return 'M64 ' + sw;
+    return null;
+  }
+  function gasOff(sw) {
+    if (sw === 'M8' || sw === 'M7') return 'M9';
+    if (/^P\d+$/.test(sw)) return 'M65 ' + sw;
+    return null;
+  }
+
+  function gcode(planned, mat, g) {
+    var lines = [];
+    var sMax = g.sMax > 0 ? g.sMax : 1000;
+    function S(pct) { return Math.round(Math.max(0, Math.min(100, pct)) * sMax / 100 * 100) / 100; }
+    var cutS = S(mat.power);
+    var speed = mat.speed;
+    var usePlugin = !!g.plugin;
+    var mode = usePlugin ? 'M3' : (mat.mode === 'M3' ? 'M3' : 'M4');
+    var stages = mat.pierceStages && mat.pierceStages.length ? mat.pierceStages : [{ height: mat.pierceHeight, time: mat.pierceDelay, power: mat.piercePower > 0 ? mat.piercePower : mat.power, pressure: null, focus: null }];
+    var ss = mat.slowStart || { length: 0, speed: 100 };
+    var se = mat.slowStop || { length: 0, speed: 100 };
+    var mj = g.microJoints || { count: 0, width: 0 };
+    var cool = g.cooling || { angle: 0, delay: 0 };
+    var notes = [];
+
+    lines.push('(' + (g.title || 'Laser program') + ')');
+    lines.push('(Made by Plasma & Laser Control ' + (g.version || '') + (g.file ? ' from ' + String(g.file).replace(/[()]/g, '') : '') + ')');
+    lines.push('(Material: ' + String(g.name || '').replace(/[()]/g, '') + ', ' + mat.power + ' % = S' + cutS + ' of S' + sMax + ', ' + speed + ' mm/min, ' + mat.gas + (mat.pressure ? ' ' + mat.pressure + ' bar' : '') + ')');
+    if (mat.frequency || mat.duty) lines.push('(Pulse: ' + (mat.frequency || 0) + ' Hz, duty ' + (mat.duty || 100) + ' %. Set on the laser source; grblHAL sets only the power.)');
+    lines.push('(Z0 is the sheet surface: probe it first. Laser mode $32 = 1.)');
+    lines.push('G21 G90 G17 G94');
+    if (usePlugin) lines.push('(M3 throughout: grblHAL\'s plasma plugin pierces and runs the height control.)');
+    if (usePlugin && g.materialLine) lines.push(g.materialLine);
+    var gon = gasOn(g.gasSwitch), goff = gasOff(g.gasSwitch);
+    var em = emitter(lines);
+    var safeZ = Math.max(mat.pierceHeight, stages[0].height || 0) + (g.retract || 5);
+    lines.push('G0 Z' + f4(safeZ));
+    var focusErr = null;
+    var beamOn = false;
+    var lastFocus = null, lastPressure = null;
+    function focus(mm, why) {
+      if (!g.focus || mm === null || mm === undefined || !isFinite(mm)) return;
+      if (lastFocus === mm) return;
+      var r = g.focus(mm);
+      if (r && r.error) { focusErr = focusErr || (why + ': ' + r.error); return; }
+      if (r && r.line) {
+        // A focus axis moved with G0 while the beam is on would blank the
+        // beam in laser mode; G1 keeps it on.
+        lines.push(beamOn ? r.line.replace(/^G53 G0 /, 'G53 G1 ') + (/^G53 G0 /.test(r.line) ? ' F' + f4(g.focusFeed || 3000) : '') : r.line);
+        lastFocus = mm;
+      }
+    }
+    function pressure(bar, why) {
+      if (!g.pressure || bar === null || bar === undefined || !isFinite(bar)) return;
+      if (lastPressure === bar) return;
+      var r = g.pressure(bar);
+      if (r && r.error) { focusErr = focusErr || (why + ': ' + r.error); return; }
+      if (r && r.line) { lines.push(r.line); lastPressure = bar; }
+    }
+    var stats = { pierces: 0, cut: 0, rapid: 0, pierceTime: 0, contours: 0, joints: 0, cooling: 0 };
+    var gasStarted = false;
+    var px = 0, py = 0;
+    for (var ci = 0; ci < planned.cuts.length; ci++) {
+      var c = planned.cuts[ci];
+      if (!c.path.length) continue;
+      stats.contours++;
+      lines.push('(Contour ' + (ci + 1) + (c.closed ? (c.hole ? ', hole' : ', outside') : ', open path') + ')');
+      em.rapid(c.pierce[0], c.pierce[1]);
+      stats.rapid += dist(px, py, c.pierce[0], c.pierce[1]);
+      // Pierce.
+      var st0 = stages[0];
+      focus(st0.focus !== null && st0.focus !== undefined ? st0.focus : mat.focus, 'Pierce focus');
+      pressure(st0.pressure !== null && st0.pressure !== undefined ? st0.pressure : mat.pressure, 'Pierce gas');
+      if (!gasStarted && gon) { lines.push(gon); gasStarted = true; if (mat.extraBlow > 0) lines.push('G4 P' + f4(mat.extraBlow)); }
+      else if (!gasStarted) { gasStarted = true; if (mat.extraBlow > 0) lines.push('G4 P' + f4(mat.extraBlow)); }
+      lines.push('G0 Z' + f4(st0.height));
+      lines.push('M3 S' + f4(S(st0.power)));
+      beamOn = true;
+      em.setS(S(st0.power));
+      // With the plasma plugin the first pierce delay is in the material line
+      // and the plugin waits it out after the laser-ready signal.
+      if (st0.time > 0 && !usePlugin) lines.push('G4 P' + f4(st0.time));
+      stats.pierceTime += st0.time || 0;
+      for (var si = 1; si < stages.length; si++) {
+        var stg = stages[si];
+        if (!usePlugin && stg.height !== st0.height) lines.push('G1 Z' + f4(stg.height) + ' F300');
+        if (stg.focus !== null && stg.focus !== undefined) focus(stg.focus, 'Pierce focus');
+        if (stg.pressure !== null && stg.pressure !== undefined) pressure(stg.pressure, 'Pierce gas');
+        lines.push('S' + f4(S(stg.power)));
+        em.setS(S(stg.power));
+        if (stg.time > 0) lines.push('G4 P' + f4(stg.time));
+        stats.pierceTime += stg.time || 0;
+      }
+      stats.pierces++;
+      // Down to the cut.
+      if (!usePlugin) lines.push('G1 Z' + f4(mat.cutHeight) + ' F300');
+      focus(mat.focus, 'Cut focus');
+      pressure(mat.pressure, 'Cut gas');
+      if (mode === 'M4') { lines.push('M4 S' + f4(cutS)); em.setS(cutS); }
+      if (mat.laserOnDelay > 0) lines.push('G4 P' + f4(mat.laserOnDelay));
+      em.reset();
+      em.setS(mode === 'M4' ? cutS : S(stages[stages.length - 1].power));
+      // Cut: lead, path, lead-out, with slow start and stop, micro-joints
+      // and cooling points.
+      var whole = c.lead.concat(c.path).concat(c.out);
+      var leadLen = pathLength(c.lead), pathLen = pathLength(c.path), total = pathLength(whole);
+      var cuts = [0]; // break points
+      var gaps = [];
+      if (c.closed && (!c.hole || mj.holes) && mj.count > 0 && mj.width > 0 && pathLen > mj.width * (mj.count + 1) * 2) {
+        for (var q = 0; q < mj.count; q++) {
+          var at = leadLen + pathLen * (q + 0.5) / mj.count;
+          gaps.push([at - mj.width / 2, at + mj.width / 2]);
+          stats.joints++;
+        }
+      }
+      var coolAt = [];
+      if (cool.angle > 0 && cool.delay > 0) {
+        var cs = corners(c.path, cool.angle);
+        for (var cc = 0; cc < cs.length; cc++) coolAt.push(leadLen + cs[cc]);
+        stats.cooling += coolAt.length;
+      }
+      var marks = [0, total];
+      if (ss.length > 0) marks.push(Math.min(total, ss.length));
+      if (se.length > 0) marks.push(Math.max(0, total - se.length));
+      for (var gi = 0; gi < gaps.length; gi++) { marks.push(gaps[gi][0]); marks.push(gaps[gi][1]); }
+      for (var ki = 0; ki < coolAt.length; ki++) marks.push(coolAt[ki]);
+      marks.sort(function (a, b) { return a - b; });
+      var uniq = [];
+      for (var mi = 0; mi < marks.length; mi++) if (!uniq.length || marks[mi] - uniq[uniq.length - 1] > 1e-6) uniq.push(marks[mi]);
+      for (var p = 0; p + 1 < uniq.length; p++) {
+        var a0 = uniq[p], a1 = uniq[p + 1], mid = (a0 + a1) / 2;
+        var f = speed;
+        if (ss.length > 0 && mid < ss.length) f = speed * (ss.speed || 100) / 100;
+        if (se.length > 0 && mid > total - se.length) f = Math.min(f, speed * (se.speed || 100) / 100);
+        var inGap = false;
+        for (var gj = 0; gj < gaps.length; gj++) if (mid > gaps[gj][0] && mid < gaps[gj][1]) inGap = true;
+        var sNow = inGap ? 0 : cutS;
+        var pieces = slice(whole, a0, a1);
+        for (var pc = 0; pc < pieces.length; pc++) em.move(pieces[pc], Math.round(f), sNow);
+        for (var ck = 0; ck < coolAt.length; ck++) if (Math.abs(coolAt[ck] - a1) < 1e-6) {
+          lines.push('S0');
+          em.setS(0);
+          lines.push('G4 P' + f4(cool.delay));
+        }
+      }
+      stats.cut += total;
+      lines.push('M5');
+      beamOn = false;
+      if (!usePlugin) lines.push('G0 Z' + f4(safeZ));
+      var lastEl = whole[whole.length - 1];
+      px = lastEl.x2; py = lastEl.y2;
+      em.reset();
+    }
+    if (goff) lines.push(goff);
+    lines.push('G0 Z' + f4(safeZ));
+    lines.push('M2');
+    if (!stats.contours) notes.push('Nothing to cut.');
+    if (focusErr) notes.push(focusErr + ' The program was not made.');
+    stats.time = stats.cut / speed * 60 + stats.pierceTime + stats.contours * (mat.laserOnDelay || 0) + (mat.extraBlow || 0);
+    return { text: lines.join('\n') + '\n', stats: stats, error: focusErr, notes: notes, mode: mode };
+  }
+
+  // Replays a program made here, for the preview: cut, lead, rapid and
+  // beam-off (micro-joint) moves, pierces and cooling points. Arcs become
+  // short lines.
+  function trace(text, leadsAt) {
+    var out = { cut: [], rapid: [], off: [], pierce: [], cool: [], box: null };
+    var x = 0, y = 0, on = false, sv = 0, pts = [];
+    var lines = String(text).split('\n');
+    var b = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+    function grow(px, py) { if (px < b.x0) b.x0 = px; if (px > b.x1) b.x1 = px; if (py < b.y0) b.y0 = py; if (py > b.y1) b.y1 = py; }
+    for (var i = 0; i < lines.length; i++) {
+      var l = lines[i].replace(/\([^)]*\)/g, '');
+      if (!l) continue;
+      var w = {};
+      l.replace(/([A-Z])\s*(-?\d*\.?\d+)/g, function (all, k, v) { if (!(k in w)) w[k] = []; w[k].push(Number(v)); return all; });
+      var G = w.G || [], M = w.M || [];
+      if (w.S) sv = w.S[0];
+      if (M.indexOf(3) >= 0 || M.indexOf(4) >= 0) { if (!on) out.pierce.push([x, y]); on = true; }
+      if (M.indexOf(5) >= 0) on = false;
+      if (G.indexOf(4) >= 0 && on && sv === 0) out.cool.push([x, y]);
+      if (G.indexOf(53) >= 0) continue;
+      var nx = w.X ? w.X[0] : x, ny = w.Y ? w.Y[0] : y;
+      var mot = -1;
+      for (var q = 0; q < G.length; q++) if (G[q] >= 0 && G[q] <= 3) mot = G[q];
+      if (mot < 0 || (!w.X && !w.Y)) continue;
+      var seg = [[x, y]];
+      if (mot === 2 || mot === 3) {
+        var cx = x + (w.I ? w.I[0] : 0), cy = y + (w.J ? w.J[0] : 0), r = dist(x, y, cx, cy);
+        var a1 = Math.atan2(y - cy, x - cx), a2 = Math.atan2(ny - cy, nx - cx);
+        var sw = mot === 3 ? normAng(a2 - a1) : normAng(a1 - a2);
+        if (sw < 1e-9) sw = TAU;
+        var n = Math.max(2, Math.ceil(sw * Math.max(r, 1) / 0.5));
+        n = Math.min(n, 720);
+        for (var k = 1; k <= n; k++) { var a = a1 + (mot === 3 ? 1 : -1) * sw * k / n; seg.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]); }
+      } else seg.push([nx, ny]);
+      for (var z = 0; z < seg.length; z++) grow(seg[z][0], seg[z][1]);
+      if (mot === 0) out.rapid.push(seg);
+      else if (on && sv > 0) out.cut.push(seg);
+      else out.off.push(seg);
+      x = nx; y = ny;
+    }
+    out.box = isFinite(b.x0) ? b : null;
+    return out;
+  }
+
+  return {
+    trace: trace,
+    readDxf: readDxf, chain: chain, plan: plan, gcode: gcode, offsetContour: offsetContour,
+    flatten: flatten, polyArea: polyArea, pathLength: pathLength, lenOf: lenOf, sweepOf: sweepOf,
+    bulgeEl: bulgeEl, circleEls: circleEls, slice: slice, corners: corners, tangent: tangent
+  };
+})();
+/* PC-CAM-END */
 
 (function () {
   var PLUGIN_ID = 'com.gedasdev.plasmacontrol';
@@ -978,6 +2223,7 @@ var PC = (function () {
     controller: { title: 'Controller', sub: function () { return tool() === 'laser' ? 'grblHAL laser settings: laser mode and the S range' : 'grblHAL plasma plugin: what it has and how it is set'; } },
     diagnostics: { title: 'Diagnostics', sub: function () { return 'Controller signals, read live'; } },
     devices: { title: 'Devices', sub: function () { return 'The parts of your ' + (tool() === 'laser' ? 'laser' : 'plasma table'); } },
+    program: { title: 'Program', sub: function () { return 'Make a laser program from a DXF drawing'; } },
     consumables: { title: 'Consumables', sub: function () { return tool() === 'laser' ? 'Laser-on time since the laser source was replaced' : 'Pierces and arc-on time since each part was replaced'; } }
   };
 
@@ -1000,6 +2246,7 @@ var PC = (function () {
     $('pc-body').scrollTop = 0;
     if (p === 'controller') renderController();
     if (p === 'consumables') renderUsage();
+    if (p === 'program') { fillCam(); if (S.dxf) remake(true); else renderProgramEmpty(); }
   }
 
   // ---------- modal ----------
@@ -1061,8 +2308,35 @@ var PC = (function () {
     { id: 'pc-lch', key: 'cutHeight', min: 0.1, max: 50, t: 'laser' },
     { id: 'pc-lph', key: 'pierceHeight', min: 0.1, max: 50, t: 'laser' },
     { id: 'pc-lpd', key: 'pierceDelay', min: 0, max: 30, t: 'laser' },
-    { id: 'pc-lkw', key: 'kerf', min: 0, max: 5, t: 'laser' }
+    { id: 'pc-lkw', key: 'kerf', min: 0, max: 5, t: 'laser' },
+    { id: 'pc-lpp', key: 'piercePower', min: 0, max: 100, t: 'laser' },
+    { id: 'pc-lon', key: 'laserOnDelay', min: 0, max: 10, t: 'laser' },
+    { id: 'pc-lblow', key: 'extraBlow', min: 0, max: 30, t: 'laser' },
+    { id: 'pc-lfreq', key: 'frequency', min: 0, max: 100000, t: 'laser' },
+    { id: 'pc-lduty', key: 'duty', min: 1, max: 100, t: 'laser' },
+    { id: 'pc-lssl', key: 'slowStart.length', min: 0, max: 100, t: 'laser' },
+    { id: 'pc-lsss', key: 'slowStart.speed', min: 1, max: 100, t: 'laser' },
+    { id: 'pc-lsel', key: 'slowStop.length', min: 0, max: 100, t: 'laser' },
+    { id: 'pc-lses', key: 'slowStop.speed', min: 1, max: 100, t: 'laser' }
   ];
+  // Layer settings live one level down (slowStart.length); a material made
+  // before 0.3.0 may not have them yet.
+  var FIELD_DEFAULTS = { piercePower: 0, laserOnDelay: 0, extraBlow: 0, frequency: 0, duty: 100, 'slowStart.length': 0, 'slowStart.speed': 50, 'slowStop.length': 0, 'slowStop.speed': 50 };
+  function getK(m, key) {
+    var parts = key.split('.');
+    var v = m;
+    for (var i = 0; i < parts.length && v !== null && v !== undefined; i++) v = v[parts[i]];
+    return v === undefined || v === null ? (key in FIELD_DEFAULTS ? FIELD_DEFAULTS[key] : v) : v;
+  }
+  function setK(m, key, v) {
+    var parts = key.split('.');
+    var o = m;
+    for (var i = 0; i < parts.length - 1; i++) {
+      if (!o[parts[i]] || typeof o[parts[i]] !== 'object') o[parts[i]] = parts[i] === 'slowStart' || parts[i] === 'slowStop' ? { length: 0, speed: 50 } : {};
+      o = o[parts[i]];
+    }
+    o[parts[parts.length - 1]] = v;
+  }
 
   function renderGroupChips(t) {
     var k = KIT[t], m = materialOf(t);
@@ -1096,7 +2370,7 @@ var PC = (function () {
     FIELDS.forEach(function (f) {
       var m = materialOf(f.t);
       var el = $(f.id);
-      if (document.activeElement !== el) el.value = m ? fmt(m[f.key], 3) : '';
+      if (document.activeElement !== el) el.value = m ? fmt(getK(m, f.key), 3) : '';
       el.classList.remove('pc-invalid');
       el.disabled = !m;
     });
@@ -1114,7 +2388,9 @@ var PC = (function () {
     $('pc-t-amps').textContent = m && m.amps ? fmt(m.amps, 0) + ' A' : '— A';
     renderLaserTiles();
     renderMaterialRows();
+    renderStages();
     renderReady();
+    remake();
   }
 
   function gasSwitch(gas) {
@@ -1721,7 +2997,8 @@ var PC = (function () {
       var good = isFinite(v) && v >= f.min && v <= f.max && (!f.whole || v === Math.floor(v));
       el.classList.toggle('pc-invalid', !good);
       if (!good) { savedNote('Not saved: ' + f.min + ' to ' + f.max + (f.whole ? ', whole numbers' : '')); return; }
-      m[f.key] = v;
+      setK(m, f.key, v);
+      remake();
       if (f.key === 'amps') $('pc-t-amps').textContent = v ? fmt(v, 0) + ' A' : '— A';
       saveCfg();
       renderMaterialRows();
@@ -1774,13 +3051,13 @@ var PC = (function () {
     var t = Number($('pc-new-thick').value);
     if (!g) { msg('pc-mat-msg', 'Give the material a name (letters, numbers, spaces).', 'bad'); return; }
     var laser = tool() === 'laser';
-    if (!isFinite(t) || t < (laser ? 0 : 0.1) || t > 200 || $('pc-new-thick').value === '') { msg('pc-mat-msg', laser ? 'Enter a thickness from 0 (engraving) to 200 mm.' : 'Enter a thickness from 0.1 to 200 mm.', 'bad'); return; }
+    if (!isFinite(t) || t < (laser ? 0 : 0.1) || t > 200 || $('pc-new-thick').value === '') { msg('pc-mat-msg', laser ? 'Enter a thickness from 0 to 200 mm.' : 'Enter a thickness from 0.1 to 200 mm.', 'bad'); return; }
     var kit = KIT[tool()];
     var exists = S.cfg[kit.list].some(function (x) { return x.group.toLowerCase() === g.toLowerCase() && Number(x.thickness) === t; });
     if (exists) { msg('pc-mat-msg', 'That material and thickness are already in the library.', 'bad'); return; }
     var base = activeMaterial() || S[kit.defaults][0];
-    var m = {};
-    for (var k in base) m[k] = base[k];
+    // A deep copy: slow start, slow stop and pierce steps are objects.
+    var m = JSON.parse(JSON.stringify(base));
     m.id = newId(g, t);
     m.group = g;
     m.thickness = t;
@@ -1798,7 +3075,7 @@ var PC = (function () {
     var kit = KIT[tool()];
     S[kit.defaults].forEach(function (d) {
       var has = S.cfg[kit.list].some(function (x) { return x.id === d.id || (x.group === d.group && Number(x.thickness) === d.thickness); });
-      if (!has) { var c = {}; for (var k in d) c[k] = d[k]; S.cfg[kit.list].push(c); added++; }
+      if (!has) { var c = JSON.parse(JSON.stringify(d)); S.cfg[kit.list].push(c); added++; }
     });
     if (added) { saveCfg(); renderMaterial(); }
     msg('pc-mat-msg', added ? 'Added ' + added + ' starting material' + (added === 1 ? '' : 's') + '.' : 'All starting materials are already in the library.', 'good');
@@ -1870,6 +3147,9 @@ var PC = (function () {
       if (kw === 3 || kw === 6 || kw === 12) S.cfg.laser.sourceKw = kw;
       saveCfg(); renderLaserTiles(); renderMachine();
       msg('pc-dev-msg', 'Your laser materials are kept. To use the ' + kw + ' kW starting materials, press "Load the starting materials for this power".', 'good');
+    } else if (el.id === 'pc-po-method') {
+      S.cfg.laser.pressureOut.method = el.value === 'analog' ? 'analog' : 'off';
+      saveCfg(); renderHead(); remake();
     } else if (el.id === 'pc-af-method') {
       S.cfg.laser.autofocus.method = el.value === 'analog' || el.value === 'axis' ? el.value : 'off';
       saveCfg(); renderHead(); renderMachine(); renderReady();
@@ -1893,7 +3173,7 @@ var PC = (function () {
     confirmBox('Load the ' + kw + ' kW starting materials', '<p>Replace the ' + starting + ' starting material' + (starting === 1 ? '' : 's') + ' with the ' + set.length + ' starting materials for a ' + kw + ' kW source?</p><p>Changes you made to starting materials are lost. ' + (own === 1 ? 'The material you added stays.' : own ? 'The ' + own + ' materials you added stay.' : '') + '</p>', 'Replace').then(function (yes) {
       if (!yes) return;
       var kept = S.cfg.laserMaterials.filter(function (m) { return !/^k(3|6|12)-/.test(m.id); });
-      S.cfg.laserMaterials = set.map(function (d) { var c = {}; for (var k in d) c[k] = d[k]; return c; }).concat(kept);
+      S.cfg.laserMaterials = set.map(function (d) { return JSON.parse(JSON.stringify(d)); }).concat(kept);
       if (!S.cfg.laserMaterials.some(function (m) { return m.id === S.cfg.selectedLaserId; })) S.cfg.selectedLaserId = S.cfg.laserMaterials[0].id;
       S.laserDefaults = set;
       saveCfg();
@@ -1908,14 +3188,16 @@ var PC = (function () {
     if (el.id === 'pc-l-hmodel') { S.cfg.laser.headModel = el.value.substring(0, 40); saveCfg(); renderMachine(); return; }
     var map = { 'pc-af-port': ['port', 0, 15, true], 'pc-af-mm0': ['mmAt0V', -100, 100], 'pc-af-mm10': ['mmAt10V', -100, 100], 'pc-af-q0': ['qAt0V', -100000, 100000], 'pc-af-q10': ['qAt10V', -100000, 100000],
       'pc-af-zero': ['axisAtZero', -10000, 10000], 'pc-af-scale': ['unitsPerMm', -1000, 1000], 'pc-af-min': ['minMm', -100, 100], 'pc-af-max': ['maxMm', -100, 100] };
-    var f = map[el.id];
+    var pmap = { 'pc-po-port': ['port', 0, 15, true], 'pc-po-b0': ['barAt0V', -10, 100], 'pc-po-b10': ['barAt10V', -10, 100], 'pc-po-q0': ['qAt0V', -100000, 100000], 'pc-po-q10': ['qAt10V', -100000, 100000] };
+    var f = map[el.id] || pmap[el.id];
     if (!f) return;
     var v = Number(el.value);
     var good = el.value !== '' && isFinite(v) && v >= f[1] && v <= f[2] && (!f[3] || v === Math.floor(v));
     el.classList.toggle('pc-invalid', !good);
     if (!good) return;
+    if (pmap[el.id]) { S.cfg.laser.pressureOut[f[0]] = v; saveCfg(); remake(); return; }
     S.cfg.laser.autofocus[f[0]] = v;
-    saveCfg(); renderMachine(); renderReady();
+    saveCfg(); renderMachine(); renderReady(); remake();
   });
   on($('pc-o-check'), 'change', function () { S.cfg.checkOnLoad = $('pc-o-check').checked; saveCfg(); });
   on($('pc-o-notice'), 'change', function () { S.cfg.noticeOnLoad = $('pc-o-notice').checked; saveCfg(); });
@@ -2040,7 +3322,8 @@ var PC = (function () {
     S.edits = {};
     $('pc-page-sub').textContent = PAGES[S.page].sub();
     $('pc-new-thick').min = t === 'laser' ? '0' : '0.1';
-    $('pc-new-group').placeholder = t === 'laser' ? 'Acrylic' : 'Stainless steel';
+    $('pc-new-group').placeholder = t === 'laser' ? 'Copper' : 'Stainless steel';
+    if (t === 'plasma' && S.page === 'program') showPage('cut');
     msg('pc-cut-msg', '');
     msg('pc-mat-msg', '');
     msg('pc-c-msg', '');
@@ -2052,6 +3335,8 @@ var PC = (function () {
     var l = S.cfg.laser, m = l.autofocus.method;
     var blocks = root.querySelectorAll('[data-af]');
     for (var i = 0; i < blocks.length; i++) blocks[i].hidden = blocks[i].getAttribute('data-af') !== m;
+    var po = root.querySelectorAll('[data-po]');
+    for (var pi = 0; pi < po.length; pi++) po[pi].hidden = po[pi].getAttribute('data-po') !== l.pressureOut.method;
     var hint = {
       raytools: 'Raytools auto-focus heads (BM111, BM114S, BM115) take the focus as 0–10 V through their focus controller (the BM115 manual names the ETC_F100). Its range depends on the lens: ±22.5 mm with a 150 mm lens, ±40 mm with a 200 mm lens on the BM115. Set the volts-to-mm scaling here to match your focus controller.',
       wsx: 'WSX auto-focus heads (NC30, NC60 and similar) move the focus lens with a servo drive. Wire it as an extra grblHAL axis (step and direction), home it, and choose "focus servo on an axis". Check the focus range and the axis scale in the WSX manual for your head.',
@@ -2072,6 +3357,292 @@ var PC = (function () {
     runCheck();
   }
 
+
+  // ---------- pierce steps (material layer settings) ----------
+
+  function renderStages() {
+    var m = laserMaterial();
+    var body = $('pc-lstages');
+    var list = m && m.pierceStages ? m.pierceStages : [];
+    // Rebuild only when the rows change: rebuilding under a click (a field
+    // above loses focus and the card is drawn again) would lose the click.
+    var key = (m ? m.id : '') + ':' + list.length;
+    if (key === S.stagesKey) {
+      var inputs = body.querySelectorAll('input[data-k]');
+      for (var q = 0; q < inputs.length; q++) {
+        if (inputs[q] === document.activeElement) continue;
+        var tr = inputs[q].closest('tr[data-i]'), st0 = tr ? list[Number(tr.getAttribute('data-i'))] : null, k0 = inputs[q].getAttribute('data-k');
+        if (st0) { inputs[q].value = st0[k0] === null || st0[k0] === undefined ? '' : fmt(st0[k0], 3); inputs[q].classList.remove('pc-invalid'); }
+      }
+      return;
+    }
+    S.stagesKey = key;
+    var html = '';
+    for (var i = 0; i < list.length; i++) {
+      var st = list[i];
+      html += '<tr data-i="' + i + '"><td>' + (i + 1) + '</td>' +
+        '<td><input type="number" step="0.1" min="0.1" max="50" data-k="height" value="' + fmt(st.height, 3) + '"></td>' +
+        '<td><input type="number" step="0.05" min="0" max="30" data-k="time" value="' + fmt(st.time, 3) + '"></td>' +
+        '<td><input type="number" step="1" min="1" max="100" data-k="power" value="' + fmt(st.power, 3) + '"></td>' +
+        '<td><input type="number" step="0.1" min="0" max="40" data-k="pressure" placeholder="—" value="' + (st.pressure === null || st.pressure === undefined ? '' : fmt(st.pressure, 3)) + '"></td>' +
+        '<td><input type="number" step="0.5" min="-30" max="30" data-k="focus" placeholder="—" value="' + (st.focus === null || st.focus === undefined ? '' : fmt(st.focus, 3)) + '"></td>' +
+        '<td><button type="button" class="pc-btn small" data-del="' + i + '" aria-label="Remove pierce step ' + (i + 1) + '" title="Remove">×</button></td></tr>';
+    }
+    if (!list.length) html = '<tr><td colspan="7" class="pc-note">None: one pierce at the pierce height for the pierce delay.</td></tr>';
+    body.innerHTML = html;
+    $('pc-lstage-add').disabled = !m || list.length >= 3;
+    $('pc-lstage-note').textContent = list.length >= 3 ? 'Three steps at most.' : '';
+  }
+
+  on($('pc-lstage-add'), 'click', function () {
+    var m = laserMaterial();
+    if (!m) return;
+    if (!m.pierceStages) m.pierceStages = [];
+    if (m.pierceStages.length >= 3) return;
+    var last = m.pierceStages[m.pierceStages.length - 1];
+    m.pierceStages.push(last ? { height: last.height, time: last.time, power: last.power, pressure: last.pressure, focus: last.focus }
+      : { height: m.pierceHeight, time: m.pierceDelay, power: m.piercePower > 0 ? m.piercePower : m.power, pressure: null, focus: null });
+    saveCfg(); renderStages(); remake();
+  });
+  on($('pc-lstages'), 'click', function (e) {
+    var b = e.target.closest ? e.target.closest('[data-del]') : null;
+    var m = laserMaterial();
+    if (!b || !m || !m.pierceStages) return;
+    m.pierceStages.splice(Number(b.getAttribute('data-del')), 1);
+    saveCfg(); renderStages(); remake();
+  });
+  on($('pc-lstages'), 'input', function (e) {
+    var el = e.target, tr = el.closest ? el.closest('tr[data-i]') : null;
+    var m = laserMaterial();
+    if (!tr || !m || !m.pierceStages) return;
+    var st = m.pierceStages[Number(tr.getAttribute('data-i'))];
+    var k = el.getAttribute('data-k');
+    if (!st || !k) return;
+    var optional = k === 'pressure' || k === 'focus';
+    if (optional && el.value === '') { st[k] = null; el.classList.remove('pc-invalid'); saveCfg(); remake(); return; }
+    var v = Number(el.value), min = Number(el.min), max = Number(el.max);
+    var good = el.value !== '' && isFinite(v) && v >= min && v <= max;
+    el.classList.toggle('pc-invalid', !good);
+    if (!good) { savedNote('Not saved: ' + min + ' to ' + max); return; }
+    st[k] = v;
+    saveCfg(); remake();
+  });
+
+  // ---------- program maker ----------
+
+  var CAM_FIELDS = [
+    ['pc-g-li', 'leadIn', 0, 50], ['pc-g-lo', 'leadOut', 0, 20], ['pc-g-oc', 'overcut', -20, 20],
+    ['pc-g-mjn', 'microJoints.count', 0, 20, true], ['pc-g-mjw', 'microJoints.width', 0.05, 10],
+    ['pc-g-ca', 'cooling.angle', 0, 179], ['pc-g-cd', 'cooling.delay', 0, 30], ['pc-g-sh', 'smallHole', 0, 100],
+    ['pc-g-cx', 'copiesX', 1, 50, true], ['pc-g-cy', 'copiesY', 1, 50, true], ['pc-g-gx', 'gapX', 0, 1000], ['pc-g-gy', 'gapY', 0, 1000]
+  ];
+  var CAM_SELECTS = { 'pc-g-lt': ['leadType', ['line', 'arc', 'none']], 'pc-g-units': ['units', ['auto', 'mm', 'in']], 'pc-g-origin': ['origin', ['lowerLeft', 'drawing']],
+    'pc-g-open-paths': ['openPaths', ['cut', 'skip']], 'pc-g-order': ['order', ['nearest', 'rows']], 'pc-g-plugin': ['usePlugin', ['auto', 'yes', 'no']] };
+
+  function camGet(path) { var p = path.split('.'), v = S.cfg.cam; for (var i = 0; i < p.length; i++) v = v[p[i]]; return v; }
+  function camSet(path, v) { var p = path.split('.'), o = S.cfg.cam; for (var i = 0; i < p.length - 1; i++) o = o[p[i]]; o[p[p.length - 1]] = v; }
+
+  function fillCam() {
+    if (!S.cfg) return;
+    CAM_FIELDS.forEach(function (f) { if (document.activeElement !== $(f[0])) $(f[0]).value = camGet(f[1]); });
+    for (var id in CAM_SELECTS) if (Object.prototype.hasOwnProperty.call(CAM_SELECTS, id)) $(id).value = camGet(CAM_SELECTS[id][0]);
+    $('pc-g-mjh').checked = S.cfg.cam.microJoints.holes;
+  }
+
+  CAM_FIELDS.forEach(function (f) {
+    on($(f[0]), 'input', function () {
+      var el = $(f[0]), v = Number(el.value);
+      var good = el.value !== '' && isFinite(v) && v >= f[2] && v <= f[3] && (!f[4] || v === Math.floor(v));
+      el.classList.toggle('pc-invalid', !good);
+      if (!good || !S.cfg) return;
+      camSet(f[1], v);
+      saveCfg(); remake();
+    });
+  });
+  Object.keys(CAM_SELECTS).forEach(function (id) {
+    on($(id), 'change', function () {
+      if (!S.cfg) return;
+      var c = CAM_SELECTS[id];
+      if (c[1].indexOf($(id).value) >= 0) camSet(c[0], $(id).value);
+      saveCfg(); remake(true);
+    });
+  });
+  on($('pc-g-mjh'), 'change', function () { if (!S.cfg) return; S.cfg.cam.microJoints.holes = $('pc-g-mjh').checked; saveCfg(); remake(); });
+
+  var DXF_MAX = 20 * 1024 * 1024;
+  function openDxf(file) {
+    if (!file) return;
+    if (!/\.dxf$/i.test(file.name)) { msg('pc-g-msg', esc(file.name) + ' is not a DXF drawing. Save it as DXF (R12 or newer, ASCII) first.', 'bad'); return; }
+    if (file.size > DXF_MAX) { msg('pc-g-msg', esc(file.name) + ' is larger than 20 MB.', 'bad'); return; }
+    var fr = new FileReader();
+    fr.onload = function () {
+      var text = String(fr.result || '');
+      if (/^AutoCAD Binary DXF/.test(text)) { msg('pc-g-msg', 'This is a binary DXF. Save it as an ASCII DXF.', 'bad'); return; }
+      var all = CAM.readDxf(text, {});
+      S.dxf = { name: file.name, text: text, layers: all.layers, off: {} };
+      renderLayers();
+      msg('pc-g-msg', '');
+      remake(true);
+    };
+    fr.onerror = function () { msg('pc-g-msg', 'The drawing could not be read.', 'bad'); };
+    fr.readAsText(file);
+  }
+  on($('pc-g-open'), 'click', function () { $('pc-g-file').click(); });
+  on($('pc-g-file'), 'change', function () { var f = $('pc-g-file').files && $('pc-g-file').files[0]; openDxf(f); $('pc-g-file').value = ''; });
+  on($('pc-g-drop'), 'dragover', function (e) { e.preventDefault(); $('pc-g-drop').classList.add('over'); });
+  on($('pc-g-drop'), 'dragleave', function () { $('pc-g-drop').classList.remove('over'); });
+  on($('pc-g-drop'), 'drop', function (e) {
+    e.preventDefault();
+    $('pc-g-drop').classList.remove('over');
+    var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    openDxf(f);
+  });
+
+  function renderLayers() {
+    var box = $('pc-g-layers');
+    var names = S.dxf ? Object.keys(S.dxf.layers) : [];
+    $('pc-g-layers-box').hidden = names.length < 2;
+    box.innerHTML = names.map(function (n) {
+      return '<label class="pc-check"><input type="checkbox" data-layer="' + esc(n) + '"' + (S.dxf.off[n] ? '' : ' checked') + '> ' + esc(n) + ' <span class="pc-note">(' + S.dxf.layers[n] + ')</span></label>';
+    }).join('');
+  }
+  on($('pc-g-layers'), 'change', function (e) {
+    var n = e.target.getAttribute ? e.target.getAttribute('data-layer') : null;
+    if (n === null || !S.dxf) return;
+    if (e.target.checked) delete S.dxf.off[n]; else S.dxf.off[n] = true;
+    remake(true);
+  });
+
+  var remakeTimer = null;
+  function remake(now) {
+    if (!S.dxf) { renderProgramEmpty(); return; }
+    clearTimeout(remakeTimer);
+    remakeTimer = setTimeout(makeProgram, now ? 0 : 250);
+  }
+
+  function renderProgramEmpty() {
+    S.made = null;
+    $('pc-g-empty').hidden = false;
+    $('pc-g-name').textContent = 'Parts are cut as drawn: closed outlines are parts, outlines inside them are holes.';
+    $('pc-g-stats').textContent = '';
+    $('pc-g-warns').innerHTML = '';
+    $('pc-g-load').disabled = true;
+    $('pc-g-save').disabled = true;
+    var lm = laserMaterial();
+    $('pc-g-mat').textContent = lm ? lm.group + (lm.thickness ? ' ' + fmt(lm.thickness) + ' mm' : '') : '';
+    drawPreview();
+  }
+
+  function makeProgram() {
+    if (!S.dxf || !S.cfg) return;
+    var lm = laserMaterial();
+    $('pc-g-mat').textContent = lm ? lm.group + (lm.thickness ? ' ' + fmt(lm.thickness) + ' mm' : '') : 'No laser material';
+    $('pc-g-name').textContent = S.dxf.name;
+    var setup = PC.programSetup(S.cfg, lm, S.fw, S.version);
+    var warns = [];
+    S.made = null;
+    if (setup.error) {
+      warns.push(setup.error);
+    } else {
+      var cam = S.cfg.cam;
+      var read = CAM.readDxf(S.dxf.text, { units: cam.units === 'auto' ? null : cam.units, skipLayers: S.dxf.off, tolerance: 0.01 });
+      var planned = CAM.plan(read.els, setup.plan);
+      var name = PC.programName(S.dxf.name, lm);
+      setup.g.title = name.replace(/\.nc$/, '');
+      setup.g.file = S.dxf.name;
+      var made = CAM.gcode(planned, setup.mat, setup.g);
+      warns = warns.concat(read.warnings, planned.warnings, made.notes);
+      if (cam.units === 'auto' && read.units === null && read.els.length) warns.push('The drawing does not say its units, so millimetres are used. Choose Inches above if it was drawn in inches.');
+      if (!setup.g.sMaxKnown) warns.push('The controller has not reported $30 yet, so S1000 is used as full power. Read the controller on the Controller page, and the program is made again.');
+      if (setup.plugin && setup.mat.mode === 'M4') warns.push('With the plasma plugin the program uses M3 (constant power) throughout.');
+      if (!setup.plugin && lm.thc) warns.push('Programs made without the plasma plugin keep the head at the cut height above Z0; the height controller does not follow the sheet. Probe the sheet first.');
+      if (setup.g.gasSwitch === 'manual') warns.push(lm.gas + ' is switched by hand: open it before you start.');
+      if (lm.frequency > 0) warns.push('Set the pulse frequency (' + fmt(lm.frequency, 0) + ' Hz) and duty (' + fmt(lm.duty, 0) + ' %) on the laser source; grblHAL sets only the power.');
+      S.made = { text: made.error ? null : made.text, stats: made.stats, planned: planned, name: name, trace: CAM.trace(made.text) };
+      var st = made.stats;
+      $('pc-g-stats').textContent = st.contours ? st.contours + ' contours, ' + st.pierces + ' pierces, ' + fmt(st.cut / 1000, 2) + ' m cut, about ' + PC.duration(Math.round(st.time)) + ' laser time' : 'Nothing to cut';
+    }
+    $('pc-g-warns').innerHTML = warns.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join('');
+    var ok = !!(S.made && S.made.text && S.made.stats.contours);
+    $('pc-g-load').disabled = !ok;
+    $('pc-g-save').disabled = !ok;
+    $('pc-g-empty').hidden = !!(S.made && S.made.stats.contours);
+    if (S.made && !S.made.stats.contours) $('pc-g-empty').textContent = 'Nothing to cut in this drawing.';
+    drawPreview();
+  }
+
+  function drawPreview() {
+    var cv = $('pc-g-canvas');
+    if (!cv || $('pc-g-canvas').offsetParent === null) return;
+    var dpr = window.devicePixelRatio || 1;
+    var w = cv.clientWidth, h = cv.clientHeight;
+    if (!w || !h) return;
+    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+    var ctx = cv.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    if (!S.made || !S.made.trace.box) return;
+    var tr = S.made.trace, b = tr.box;
+    var pad = 18;
+    var bw = Math.max(b.x1 - b.x0, 1e-3), bh = Math.max(b.y1 - b.y0, 1e-3);
+    var sc = Math.min((w - pad * 2) / bw, (h - pad * 2) / bh);
+    var ox = (w - bw * sc) / 2 - b.x0 * sc, oy = (h + bh * sc) / 2 + b.y0 * sc;
+    function X(x) { return ox + x * sc; }
+    function Y(y) { return oy - y * sc; }
+    function strokes(list, color, width, dash) {
+      ctx.strokeStyle = color; ctx.lineWidth = width; ctx.setLineDash(dash || []);
+      ctx.beginPath();
+      for (var i = 0; i < list.length; i++) { var s0 = list[i]; ctx.moveTo(X(s0[0][0]), Y(s0[0][1])); for (var j = 1; j < s0.length; j++) ctx.lineTo(X(s0[j][0]), Y(s0[j][1])); }
+      ctx.stroke();
+    }
+    // Machine X0 Y0.
+    ctx.strokeStyle = '#39415a'; ctx.lineWidth = 1; ctx.setLineDash([]);
+    ctx.beginPath(); ctx.moveTo(X(0), Y(0) + 0.5); ctx.lineTo(X(0) + 30, Y(0) + 0.5); ctx.moveTo(X(0) + 0.5, Y(0)); ctx.lineTo(X(0) + 0.5, Y(0) - 30); ctx.stroke();
+    strokes(tr.rapid, '#8a93a6', 1, [4, 4]);
+    strokes(tr.cut, '#5ec8ff', 1.6);
+    var leads = [];
+    var cuts = S.made.planned.cuts;
+    for (var c = 0; c < cuts.length; c++) {
+      var l = cuts[c].lead.concat(cuts[c].out);
+      if (l.length) leads.push(CAM.flatten(l, 0.05));
+    }
+    strokes(leads, '#7ee08a', 1.8);
+    strokes(tr.off, '#ffc04d', 2.4);
+    function dots(list, color, r) {
+      ctx.fillStyle = color;
+      for (var i = 0; i < list.length; i++) { ctx.beginPath(); ctx.arc(X(list[i][0]), Y(list[i][1]), r, 0, Math.PI * 2); ctx.fill(); }
+    }
+    dots(tr.cool, '#ffc04d', 3);
+    dots(tr.pierce, '#ff5a5a', 2.6);
+  }
+  if (window.ResizeObserver) { try { new ResizeObserver(function () { drawPreview(); }).observe($('pc-g-canvas')); } catch (e) { /* preview redraws on the next change */ } }
+  else on(window, 'resize', drawPreview);
+
+  on($('pc-g-save'), 'click', function () {
+    if (!S.made || !S.made.text) return;
+    var blob = new Blob([S.made.text], { type: 'text/plain' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = S.made.name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  });
+
+  on($('pc-g-load'), 'click', function () {
+    if (!S.made || !S.made.text) return;
+    var m = mach();
+    if (m.jobStatus === 'running' || m.jobStatus === 'paused') { msg('pc-g-msg', 'A job is running or paused. The program was not loaded.', 'bad'); return; }
+    var fd = new FormData();
+    fd.append('file', new Blob([S.made.text], { type: 'text/plain' }), S.made.name);
+    busy(true);
+    fetch(API_BASE + '/api/gcode-files', { method: 'POST', body: fd }).then(function (r) {
+      busy(false);
+      if (!r.ok) return r.json().catch(function () { return {}; }).then(function (j) { throw new Error(j.error || ('ncSender answered ' + r.status)); });
+      msg('pc-g-msg', '<b>' + esc(S.made.name) + '</b> is saved in ncSender\'s files and loaded. Check it on the Cut page, probe the sheet surface, then press Start in ncSender.', 'good');
+    }).catch(function (e) { busy(false); msg('pc-g-msg', 'The program was not loaded: ' + esc(e.message || e), 'bad'); });
+  });
+
   function fillForms() {
     var c = S.cfg;
     $('pc-n-laser').value = c.laserName;
@@ -2081,6 +3652,13 @@ var PC = (function () {
     $('pc-l-head').value = c.laser.head;
     $('pc-l-hmodel').value = c.laser.headModel;
     var af = c.laser.autofocus;
+    var po = c.laser.pressureOut;
+    $('pc-po-method').value = po.method;
+    $('pc-po-port').value = po.port;
+    $('pc-po-b0').value = po.barAt0V;
+    $('pc-po-b10').value = po.barAt10V;
+    $('pc-po-q0').value = po.qAt0V;
+    $('pc-po-q10').value = po.qAt10V;
     $('pc-af-method').value = af.method;
     $('pc-af-axis').value = af.axis;
     $('pc-af-zero').value = af.axisAtZero;
@@ -2123,8 +3701,10 @@ var PC = (function () {
       S.laserSets = j.laserSets || null;
       S.gasSwitches = j.gasSwitches || null;
       $('pc-version').textContent = 'Plasma & Laser Control ' + j.version;
+      S.version = j.version;
       if (j.lastCheck && j.lastCheck.report) { S.report = j.lastCheck.report; }
       fillForms();
+      fillCam();
       applyTool();
       renderMaterial();
       loadUsage(j.usage);

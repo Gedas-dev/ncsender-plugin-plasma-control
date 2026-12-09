@@ -16,11 +16,12 @@
  * starts a job.
  */
 
-var PC_VERSION = '0.2.0';
+var PC_VERSION = '0.3.0';
 var STORAGE_VERSION = 1;
 var HISTORY_MAX = 20;
 var DRY_RUN_HEADER = '(Plasma & Laser Control dry run: torch and laser commands removed)';
 // Dry-run copies made by version 0.1.0 start with this line.
+var M3_FOR_PLUGIN = '(M3 throughout: grblHAL\'s plasma plugin pierces and runs the height control.)';
 var DRY_RUN_HEADER_OLD = '(Plasma Control dry run: torch commands removed)';
 
 var CONSUMABLE_KEYS = ['electrode', 'nozzle', 'laser'];
@@ -128,6 +129,8 @@ function laserDefaults(kw) {
       group: r[0], thickness: r[2], power: r[8], speed: Math.round(r[3] * 1000), gas: r[1], pressure: r[4], nozzle: r[5], focus: r[6],
       cutHeight: r[7], pierceHeight: pierce.height, pierceDelay: pierce.delay, kerf: 0, thc: true, mode: 'M4'
     });
+    // Fill in the 0.3.0 layer settings at their off values.
+    out[out.length - 1] = sanitizeLaserMaterial(out[out.length - 1], i);
   }
   return out;
 }
@@ -219,7 +222,64 @@ function sanitizeLaserMaterial(m, i) {
     pierceDelay: pd,
     kerf: num(m.kerf, 0, 0, 5),
     thc: m.thc !== false,
-    mode: m.mode === 'M3' ? 'M3' : 'M4'
+    mode: m.mode === 'M3' ? 'M3' : 'M4',
+    // 0.3.0, the layer settings of Raytools 2DCutAhead. All off unless set.
+    piercePower: num(m.piercePower, 0, 0, 100),
+    pierceStages: sanitizeStages(m.pierceStages),
+    laserOnDelay: num(m.laserOnDelay, 0, 0, 10),
+    extraBlow: num(m.extraBlow, 0, 0, 30),
+    slowStart: sanitizeSlow(m.slowStart),
+    slowStop: sanitizeSlow(m.slowStop),
+    frequency: num(m.frequency, 0, 0, 100000),
+    duty: num(m.duty, 100, 1, 100)
+  };
+}
+
+// Up to three pierce steps, each with its own height, time, power and,
+// optionally, gas pressure and focus. None: one pierce at the pierce height
+// for the pierce delay.
+function sanitizeStages(list) {
+  var out = [];
+  if (Object.prototype.toString.call(list) !== '[object Array]') return out;
+  for (var i = 0; i < list.length && out.length < 3; i++) {
+    var st = list[i];
+    if (!st || typeof st !== 'object') continue;
+    var h = num(st.height, NaN, 0.1, 50), t = num(st.time, NaN, 0, 30), pw = num(st.power, NaN, 1, 100);
+    if (!isFinite(h) || !isFinite(t) || !isFinite(pw)) continue;
+    out.push({ height: h, time: t, power: pw, pressure: num(st.pressure, null, 0, 40), focus: num(st.focus, null, -30, 30) });
+  }
+  return out;
+}
+
+function sanitizeSlow(v) {
+  if (!v || typeof v !== 'object') return { length: 0, speed: 50 };
+  return { length: num(v.length, 0, 0, 100), speed: num(v.speed, 50, 1, 100) };
+}
+
+var LEAD_TYPES = ['line', 'arc', 'none'];
+// Settings for making programs from drawings (the Make program page).
+function sanitizeCam(c) {
+  if (!c || typeof c !== 'object') c = {};
+  var mj = c.microJoints && typeof c.microJoints === 'object' ? c.microJoints : {};
+  var cool = c.cooling && typeof c.cooling === 'object' ? c.cooling : {};
+  return {
+    leadIn: num(c.leadIn, 2, 0, 50),
+    leadType: LEAD_TYPES.indexOf(c.leadType) >= 0 ? c.leadType : 'line',
+    leadOut: num(c.leadOut, 0, 0, 20),
+    overcut: num(c.overcut, 0, -20, 20),
+    microJoints: { count: Math.round(num(mj.count, 0, 0, 20)), width: num(mj.width, 0.3, 0.05, 10), holes: mj.holes === true },
+    cooling: { angle: num(cool.angle, 0, 0, 179), delay: num(cool.delay, 0.5, 0, 30) },
+    smallHole: num(c.smallHole, 0, 0, 100),
+    openPaths: c.openPaths === 'skip' ? 'skip' : 'cut',
+    order: c.order === 'rows' ? 'rows' : 'nearest',
+    origin: c.origin === 'drawing' ? 'drawing' : 'lowerLeft',
+    joinTol: num(c.joinTol, 0.05, 0.001, 2),
+    units: c.units === 'mm' || c.units === 'in' ? c.units : 'auto',
+    usePlugin: c.usePlugin === 'yes' || c.usePlugin === 'no' ? c.usePlugin : 'auto',
+    copiesX: Math.round(num(c.copiesX, 1, 1, 50)),
+    copiesY: Math.round(num(c.copiesY, 1, 1, 50)),
+    gapX: num(c.gapX, 5, 0, 1000),
+    gapY: num(c.gapY, 5, 0, 1000)
   };
 }
 
@@ -264,7 +324,21 @@ function sanitizeLaserConfig(rawLaser) {
     },
     probeOffset: num(laser.probeOffset, 0, 0, 50),
     retract: num(laser.retract, 5, 1, 100),
-    gas: gas
+    gas: gas,
+    // A proportional gas valve on a 0-10 V input, set by M67/M68. Off by default.
+    pressureOut: sanitizePressureOut(laser.pressureOut)
+  };
+}
+
+function sanitizePressureOut(p) {
+  if (!p || typeof p !== 'object') p = {};
+  return {
+    method: p.method === 'analog' ? 'analog' : 'off',
+    port: Math.round(num(p.port, 1, 0, 15)),
+    barAt0V: num(p.barAt0V, 0, -10, 100),
+    barAt10V: num(p.barAt10V, 25, -10, 100),
+    qAt0V: num(p.qAt0V, 0, -100000, 100000),
+    qAt10V: num(p.qAt10V, 10, -100000, 100000)
   };
 }
 
@@ -289,7 +363,9 @@ var buildInitialConfig = function (raw) {
   for (var lj = 0; lj < lmats.length; lj++) if (lmats[lj].id === lsel) lfound = true;
   if (!lfound) lsel = lmats.length ? lmats[0].id : '';
   var cfg = {
-    tool: raw.tool === 'laser' ? 'laser' : 'plasma',
+    // New installs open on the laser. Settings saved by 0.1.0 (plasma only,
+    // no tool saved) stay on plasma.
+    tool: raw.tool === 'laser' || raw.tool === 'plasma' ? raw.tool : (raw.materials ? 'plasma' : 'laser'),
     machineName: text(raw.machineName, '', 80),
     cutterName: text(raw.cutterName, '', 60),
     thcName: text(raw.thcName, '', 60),
@@ -299,6 +375,7 @@ var buildInitialConfig = function (raw) {
     laserMaterials: lmats,
     selectedLaserId: lsel,
     laser: sanitizeLaserConfig(rawLaser),
+    cam: sanitizeCam(raw.cam),
     checkOnLoad: raw.checkOnLoad !== false,
     noticeOnLoad: raw.noticeOnLoad === true,
     probe: {
@@ -630,6 +707,7 @@ function validateLaser(content, material, opts) {
     return report;
   }
   report.dryRunCopy = isDryRunCopy(content);
+  var m3Line = 0, m3Hit = false, constant = false, poweredSincePierce = false;
   var comp = newHits(), m3 = newHits(), m6 = newHits(), zDuringCut = newHits(), noGas = newHits(), overS = newHits(), zeroS = newHits(), rapidOn = newHits(), noDwell = newHits(), upperMaterial = newHits(), m190 = newHits();
   var hasMotion = false, sawInch = false, ended = false, lines = 0, starts = 0, cut = 0;
   var feeds = [], feedLens = [], powers = [], powerLens = [];
@@ -646,10 +724,13 @@ function validateLaser(content, material, opts) {
     if (ev.materialComment && !ev.bracket) hit(upperMaterial, ev.line);
     if (ev.m190) hit(m190, ev.line);
     if (ev.comp) hit(comp, ev.line);
-    if (ev.m3) hit(m3, ev.line);
+    // M3 is reported where the laser cuts in it. M3 only to pierce (the beam
+    // stays on while standing still), then M4 for the cut, is right.
+    if (ev.m3) { m3Line = ev.line; m3Hit = false; constant = true; }
+    if (ev.m4) constant = false;
     if (ev.m6) hit(m6, ev.line);
     if (st.inch) sawInch = true;
-    if (ev.torchOn && !wasOn) { starts++; piercing = true; dwelled = false; cutSincePierce = false; }
+    if (ev.torchOn && !wasOn) { starts++; piercing = true; dwelled = false; cutSincePierce = false; poweredSincePierce = false; }
     if (ev.dwell && st.torch) dwelled = true;
     if (ev.programEnd) ended = true;
     if (ev.sWord && sMax !== null && st.s > sMax + 1e-6) hit(overS, ev.line);
@@ -665,8 +746,11 @@ function validateLaser(content, material, opts) {
           cut += len;
           if (st.feed > 0) tally(feeds, feedLens, Math.round(st.feed * (st.inch ? 25.4 : 1)), len);
           tally(powers, powerLens, st.s, len);
-          if (st.s <= 0) hit(zeroS, ev.line);
+          // S0 after the cut has started is a beam-off gap (a micro-joint).
+          if (st.s <= 0 && !poweredSincePierce) hit(zeroS, ev.line);
+          if (st.s > 0) poweredSincePierce = true;
           if (!gasIsOn(st, gasSw)) hit(noGas, ev.line);
+          if (constant && !m3Hit) { hit(m3, m3Line); m3Hit = true; }
         }
         // Lowering from pierce height to cut height before the first XY move is part of the pierce.
         if (ev.zWord && Math.abs(ev.tz - ev.fz) > 1e-6 && cutSincePierce && material && material.thc) hit(zDuringCut, ev.line);
@@ -701,7 +785,9 @@ function validateLaser(content, material, opts) {
   if (overS.count) report.errors.push('S above the controller\'s highest value ($30 = ' + fmt(sMax) + ') on line ' + lineNumbers(overS) + '. The laser runs at full power there, whatever the program meant.');
   if (rapidOn.count) report.errors.push('Rapid moves (G0) with the laser on, on line ' + lineNumbers(rapidOn) + ', and laser mode is off ($32 = 0): the beam stays on during them and cuts across the sheet. Switch the laser off (M5) before each rapid move.');
   if (noDwell.count && !dry) report.warnings.push('No pierce dwell (G4) before cutting on line ' + lineNumbers(noDwell) + '. Height control is off for this material, so the program has to pierce: hold for about ' + fmt(material.pierceDelay) + ' s after switching the laser on.');
-  if (m3.count && material && material.mode === 'M4' && !dry) report.warnings.push('M3 (constant power) on line ' + lineNumbers(m3) + '. The material is set to M4 (dynamic power), which lowers the power as the machine slows in corners.');
+  // A program made by the Program page with the plasma plugin uses M3 on
+  // purpose and says so in a comment.
+  if (m3.count && material && material.mode === 'M4' && !dry && content.indexOf(M3_FOR_PLUGIN) < 0) report.warnings.push('M3 (constant power) on line ' + lineNumbers(m3) + '. The material is set to M4 (dynamic power), which lowers the power as the machine slows in corners.');
   if (zeroS.count) report.warnings.push('The laser is switched on with S0 on line ' + lineNumbers(zeroS) + ', so those moves do not cut.');
   if (noGas.count && !dry) report.warnings.push('The material is cut with ' + gasName(material.gas) + ', switched by ' + gasSw + ', but the program cuts without it on line ' + lineNumbers(noGas) + '. Without assist gas the cut does not go through and the lens can be damaged.');
   if (gasSw === 'manual' && material && !dry && starts) report.info.push('Assist gas (' + gasName(material.gas) + ', ' + fmt(material.pressure) + ' bar) is switched by hand. Open it before you start.');
