@@ -413,6 +413,59 @@ test('settings: 0.2.0 laser materials load with every layer setting off; program
   for (const set of [3, 6, 12]) for (const d of plain(P.laserDefaults(set))) assert.deepStrictEqual([d.pierceStages, d.slowStart, d.laserOnDelay], [[], { length: 0, speed: 50 }, 0], 'starting materials have the layer settings off');
 });
 
+// ---------- plasma ----------
+
+test('plasma: the program sends the plasma material line, fires with M3, holds no Z while cutting, lifts after each cut and passes the plasma check', () => {
+  const cfg = plain(P.buildInitialConfig({ tool: 'plasma' }));
+  assert.deepStrictEqual([cfg.camPlasma.leadIn, cfg.camPlasma.leadType, cfg.cam.leadIn, cfg.cam.leadType], [5, 'arc', 2, 'line'], 'plasma keeps its own lead settings');
+  for (const m of cfg.materials) {
+    assert.strictEqual(PC.plasmaLine(m), P.materialLine(m), 'window and plugin write the same line: ' + m.id);
+    const st = PC.programSetup(cfg, m, { plugin: true }, '0.4.0', 'plasma');
+    const r = CAM.readDxf(BRACKET, { skipLayers: { MARK: true } });
+    const p = CAM.plan(r.els, st.plan);
+    const g = CAM.gcode(p, st.mat, st.g);
+    const t = g.text;
+    assert(t.includes(P.materialLine(m)), m.id);
+    assert(!/M4|M[789]\b|M6[2-5]|M68|G53/.test(t), 'no laser, gas, aux or focus codes: ' + m.id);
+    assert(!t.includes('M3 throughout'), 'the laser marker is not needed');
+    const rp = replay(t);
+    assert.deepStrictEqual(rp.errs, []); assert.deepStrictEqual(rp.rapidsOn, []);
+    assert.strictEqual(rp.contours.length, 9);
+    for (const c of rp.contours) assert.strictEqual(c.z, m.pierceHeight, 'fired at the pierce height');
+    assert.strictEqual((t.match(/^M5\nG0 Z/gm) || []).length, 9, 'the torch lifts after every cut');
+    const chk = plain(P.validateProgram(t, m));
+    assert.deepStrictEqual([chk.errors, chk.warnings], [[], []], m.id + ' ' + JSON.stringify(chk));
+    assert.strictEqual(chk.stats.pierces, 9);
+  }
+  // The laser lifts after every cut too, with the plugin and without.
+  for (const plugin of [true, false]) {
+    const lt = make(dxf([...SQ(0, 0, 20), C(10, 10, 4)]), { kerf: 0 }, mat(), { plugin, materialLine: plugin ? PC.laserLine(MAT, 4, 0.8) : null }).out.text;
+    assert.strictEqual((lt.match(/^M5\nG0 Z9$/gm) || []).length, 2, 'laser lift, plugin ' + plugin);
+  }
+});
+
+test('plasma: small holes at their own speed, slow start; no plasma plugin, no program', () => {
+  const cfg = plain(P.buildInitialConfig({ tool: 'plasma' }));
+  const m = Object.assign(cfg.materials.find((x) => x.thickness === 6), { holeDiameter: 15, holeSpeed: 60, slowStart: { length: 3, speed: 50 } });
+  const st = PC.programSetup(cfg, m, { plugin: true }, '', 'plasma');
+  const p = CAM.plan(CAM.readDxf(dxf([...SQ(0, 0, 100), C(20, 20, 5), C(60, 50, 12)])).els, st.plan);
+  const g = CAM.gcode(p, st.mat, st.g);
+  assert.strictEqual(g.stats.slowHoles, 1, 'only the 10 mm hole is under 15 mm');
+  const rp = replay(g.text);
+  const feeds = rp.contours.map((c) => { let f = null; const out = []; let acc = 0; for (const v of c.moves) { if (v.f !== null) f = v.f; out.push([acc + v.len / 2, f]); acc += v.len; } return out; });
+  const small = rp.contours.findIndex((c) => Math.abs(c.pierce[0] - 20) < 6 && Math.abs(c.pierce[1] - 20) < 6);
+  for (let i = 0; i < rp.contours.length; i++) for (const [mid, f] of feeds[i]) {
+    const full = i === small ? m.feed * 0.6 : m.feed;
+    assert.strictEqual(f, Math.round(mid < 3 ? Math.min(full, m.feed * 0.5) : full), 'contour ' + i + ' at ' + mid);
+  }
+  assert.strictEqual(PC.programSetup(cfg, m, { plugin: false }, '', 'plasma').error.indexOf('need grblHAL\'s plasma plugin') > 0, true);
+  assert(!PC.programSetup(cfg, m, null, '', 'plasma').error, 'not read yet: made, with a warning on the page');
+  assert.strictEqual(PC.programSetup(cfg, null, {}, '', 'plasma').error, 'Choose a plasma material on the Cut page first.');
+  const junk = plain(P.buildInitialConfig({ camPlasma: { leadIn: 99, leadType: 'x' }, materials: [{ id: 'a', group: 'X', pierceHeight: 3, pierceDelay: 0.5, cutHeight: 1.5, feed: 1000, holeDiameter: -4, holeSpeed: 500, slowStart: 'fast' }] }));
+  assert.deepStrictEqual([junk.camPlasma.leadIn, junk.camPlasma.leadType], [5, 'arc']);
+  assert.deepStrictEqual([junk.materials[0].holeDiameter, junk.materials[0].holeSpeed, junk.materials[0].slowStart], [0, 60, { length: 0, speed: 50 }]);
+});
+
 test('speed: a drawing of 2,000 holes is read, planned and made in a few seconds', () => {
   const ents = [...SQ(0, 0, 1000)];
   for (let i = 0; i < 40; i++) for (let j = 0; j < 50; j++) ents.push(C(12 + i * 24.5, 10 + j * 19.6, 4));

@@ -1,7 +1,6 @@
-**Plasma & Laser Control 0.3.0: laser programs from DXF**
-• A new **Program** page: open a DXF and get a fiber laser program with kerf, lead-ins, micro-joints, cooling points and a preview, loaded straight into ncSender
-• **Layer settings as in Raytools 2DCutAhead**: up to three pierce steps, slow start and stop, laser-on delay and extra blow for each material
-• Holes are cut before their part, and a part inside a hole before that hole
-• A **proportional gas valve** can set the pierce and cut pressure
-• The window now opens on the **laser** first
+**Plasma & Laser Control 0.4.0: plasma programs from DXF**
+• The **Program** page now makes **plasma** programs too: kerf, arc lead-ins, holes before parts, copies and a preview, loaded straight into ncSender
+• **Plasma program settings**: slow start and slower cutting of small holes, for rounder holes
+• Plasma and laser keep their own Program page settings
+• Fix: the head now lifts after every cut before moving on
 Tested in simulation so far. Reports welcome.

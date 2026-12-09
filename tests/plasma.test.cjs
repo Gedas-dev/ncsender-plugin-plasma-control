@@ -17,6 +17,7 @@ function test(name, fn) {
   try { fn(); passed++; console.log('ok   ' + name); }
   catch (e) { console.log('FAIL ' + name + '\n     ' + (e && e.stack || e)); process.exitCode = 1; }
 }
+const PLASMA_OFF = { slowStart: { length: 0, speed: 50 }, holeDiameter: 0, holeSpeed: 60 };
 const plain = (o) => JSON.parse(JSON.stringify(o));
 
 // commands.js as ncSender loads it: the export line stripped, run as a script.
@@ -128,7 +129,8 @@ test('settings: saved materials load unchanged, bad ones are dropped, ids stay u
   };
   const c = plain(ctx.buildInitialConfig(saved));
   assert.strictEqual(c.materials.length, 2);
-  assert.deepStrictEqual(c.materials[0], saved.materials[0]);
+  // Kept as saved; the 0.4.0 program settings are added, off.
+  assert.deepStrictEqual(c.materials[0], Object.assign({}, saved.materials[0], PLASMA_OFF));
   assert.notStrictEqual(c.materials[1].id, c.materials[0].id);
   assert.strictEqual(c.selectedMaterialId, 'ss-2');
   assert.deepStrictEqual(c.probe, saved.probe);
@@ -570,7 +572,7 @@ test('laser settings: tool, 3/6/12 kW starting sets, head, focus and gas valves 
     materials: [{ id: 'ms-6', group: 'Mild steel', thickness: 6, amps: 45, pierceHeight: 3.8, pierceDelay: 0.6, cutHeight: 1.5, feed: 1300, kerf: 1.6, cutVolts: null, thc: true }],
     probe: { feed: 200, distance: 40, switchOffset: 1, retract: 8 } };
   const o = plain(ctx.buildInitialConfig(v010));
-  for (const k of Object.keys(v010)) assert.deepStrictEqual(o[k], v010[k], k);
+  for (const k of Object.keys(v010)) assert.deepStrictEqual(o[k], k === 'materials' ? v010[k].map((m) => Object.assign({}, m, PLASMA_OFF)) : v010[k], k);
   assert.strictEqual(o.tool, 'plasma');
 });
 

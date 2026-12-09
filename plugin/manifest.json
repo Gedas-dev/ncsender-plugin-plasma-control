@@ -1,7 +1,7 @@
 {
   "id": "com.gedasdev.plasmacontrol",
   "name": "Plasma & Laser Control",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "minAppVersion": "2.0.225",
   "entry": "index.js",
   "commands": "commands.js",

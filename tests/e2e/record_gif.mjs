@@ -89,7 +89,17 @@ await frame(3);
 await page.uncheck('#pc-live');
 await click('.pc-nav-btn[data-page="devices"]', 1);
 await scrollTo('#pc-po-method', 3);
-await click('#pc-tool [data-tool="plasma"]', 3);
+// The same drawing as a plasma program.
+await click('#pc-tool [data-tool="plasma"]', 2);
+await click('.pc-nav-btn[data-page="cut"]', 1);
+await scrollTo('#pc-player', 1);
+await click('#pc-player summary', 1);
+await fill('#pc-phd', 15, 1);
+await fill('#pc-phs', 60, 2);
+await click('.pc-nav-btn[data-page="program"]', 2);
+await scrollTo('#pc-g-canvas', 5);
+await scrollTo('#pc-g-load', 1);
+await click('#pc-g-load', 4);
 
 await browser.close();
 await sim.stop();

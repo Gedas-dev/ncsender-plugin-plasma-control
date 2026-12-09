@@ -632,8 +632,13 @@ browser = await chromium.launch();
   sim.setState({});
   sim.uploadFails = true;
   await sleep(900);
-  await page.click('#pc-g-load');
-  await until(async () => /not loaded/.test(await text(page, '#pc-g-msg')));
+  // The window may still see the job for a moment: try again until it does not.
+  for (let i = 0; i < 5; i++) {
+    await page.click('#pc-g-load');
+    await until(async () => /Disk full|job is running/.test(await text(page, '#pc-g-msg')));
+    if (/Disk full/.test(await text(page, '#pc-g-msg'))) break;
+    await sleep(400);
+  }
   check('an upload ncSender refuses is reported', /not loaded: Disk full/.test(await text(page, '#pc-g-msg')), await text(page, '#pc-g-msg'));
   sim.uploadFails = false;
   // Download.
@@ -712,10 +717,15 @@ browser = await chromium.launch();
   check('with a pressure valve and auto focus the program sets both with M68 before each pierce', /^M68 E0 Q/m.test(up2) && /^M68 E3 Q480$/m.test(up2) && !/was not made/.test(await page.textContent('#pc-g-warns')), up2.slice(0, 900));
   if (SHOTS) await shot(page, 'program-4-loaded');
   check('Program page: no page errors', o.errors.length === 0, o.errors);
-  // Switching to plasma leaves the Program page.
+  // Switching to plasma keeps the Program page, with plasma's own settings.
   await page.click('#pc-tool [data-tool="plasma"]');
-  await sleep(300);
-  check('plasma hides the Program page and goes back to Cut', !(await page.isVisible('.pc-nav-btn[data-page="program"]')) && await text(page, '#pc-page-title') === 'Cut');
+  await sleep(600);
+  check('on plasma the Program page stays, with plasma settings: arc lead 5 mm, no micro-joints, cooling or laser plugin choice',
+    await text(page, '#pc-page-title') === 'Program' && /plasma program/.test(await text(page, '#pc-page-sub')) && await page.inputValue('#pc-g-li') === '5' && await page.inputValue('#pc-g-lt') === 'arc' &&
+    !(await page.isVisible('#pc-g-mjn')) && !(await page.isVisible('#pc-g-ca')) && !(await page.isVisible('#pc-g-plugin')) && !(await page.isVisible('#pc-g-mjh')));
+  await page.click('#pc-tool [data-tool="laser"]');
+  await sleep(400);
+  check('back on the laser, its own settings are there again', await page.inputValue('#pc-g-li') === '3' && await page.isVisible('#pc-g-mjn'));
   await close(o);
   // Without the plasma plugin the program pierces and sets the height itself.
   const np = await open({ settings: 'fresh', noPlugin: true, program: null });
@@ -731,6 +741,49 @@ browser = await chromium.launch();
   await close(np);
 }
 
+// ---------- the Program page on plasma ----------
+{
+  const DXF = path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'fixtures', 'bracket.dxf');
+  const o = await open({ program: null });
+  const { page, sim } = o;
+  check('plasma shows the Program page too', await page.isVisible('.pc-nav-btn[data-page="program"]'));
+  await page.click('#pc-player summary');
+  await page.fill('#pc-phd', '12');
+  await page.fill('#pc-phs', '55');
+  await page.fill('#pc-pssl', '2');
+  await page.fill('#pc-phs', '5');
+  await sleep(800);
+  const pm = sim.settings.materials.find((m) => m.id === sim.settings.selectedMaterialId);
+  check('plasma program settings are saved with the material; a hole speed under 10 % is not', pm.holeDiameter === 12 && pm.holeSpeed === 55 && pm.slowStart.length === 2 && await page.$eval('#pc-phs', (e) => e.classList.contains('pc-invalid')), pm);
+  if (SHOTS) { await page.$eval('#pc-player', (e) => e.scrollIntoView()); await sleep(200); await shot(page, 'program-5-plasma-settings'); }
+  await nav(page, 'program');
+  await page.setInputFiles('#pc-g-file', DXF);
+  await until(async () => /contours/.test(await text(page, '#pc-g-stats')));
+  await page.uncheck('#pc-g-layers input[data-layer="MARK"]');
+  await until(async () => /^9 contours/.test(await text(page, '#pc-g-stats')));
+  const w = await page.$$eval('#pc-g-warns li', (l) => l.map((x) => x.textContent).join(' | '));
+  check('the plasma program: 9 contours, torch time, the cutter current to set, slower small holes', /torch time/.test(await text(page, '#pc-g-stats')) && /Set the cutter to \d+ A/.test(w) && /cut at 55 % of the speed/.test(w), w);
+  if (SHOTS) { await page.$eval('#pc-g-load', (e) => e.scrollIntoView()); await sleep(200); await shot(page, 'program-6-plasma-preview'); }
+  await page.click('#pc-g-load');
+  await until(() => sim.uploads.length === 1);
+  const t = sim.uploads[0] ? sim.uploads[0].content : '';
+  check('the loaded plasma program has the plasma material line, M3, arc leads, a lift after each cut, and no laser codes',
+    /^\(o=0,ph=[\d.]+,pd=[\d.]+,ch=[\d.]+,fr=\d+,kw=[\d.]+,ca=\d+,th=1,na=\[/m.test(t) && /^M3 S1000$/m.test(t) && /^G3 /m.test(t) && (t.match(/^M5\nG0 Z/gm) || []).length === 9 && !/M4|M[789]\b|M68/.test(t) && !sim.jobStarted, t.slice(0, 500));
+  await nav(page, 'cut');
+  await until(async () => /9 pierces|9 starts/.test(await page.textContent('#pc-ready')));
+  const ready = await page.$$eval('#pc-ready li', (l) => l.map((x) => x.textContent).join(' | '));
+  check('the plasma check passes the made program: 9 pierces, nothing to warn about', /9 pierces/.test(ready) && !/Z moves|M4|ignored/.test(ready), ready);
+  check('plasma Program page: no page errors', o.errors.length === 0, o.errors);
+  await close(o);
+  const np = await open({ noPlugin: true, program: null });
+  await nav(np.page, 'program');
+  await np.page.setInputFiles('#pc-g-file', DXF);
+  await sleep(1200);
+  const w2 = await np.page.$$eval('#pc-g-warns li', (l) => l.map((x) => x.textContent).join(' | '));
+  check('plasma without the plasma plugin: no program, and the reason', await np.page.isDisabled('#pc-g-load') && /need grblHAL's plasma plugin/.test(w2), w2);
+  await close(np);
+}
+
 // ---------- every page at many screen sizes ----------
 {
   const sizes = [[3840, 2160], [1920, 1080], [1366, 768], [1024, 768], [800, 1280], [390, 844], [844, 390], [360, 640]];
@@ -740,9 +793,8 @@ browser = await chromium.launch();
     for (const tool of ['plasma', 'laser']) {
     const o = await open({ settings: { tool } }, { width: w, height: h });
     for (const p of ['cut', 'program', 'materials', 'controller', 'diagnostics', 'devices', 'consumables']) {
-      if (p === 'program' && tool !== 'laser') continue;
       await nav(o.page, p);
-      if (p === 'cut' && tool === 'laser') await o.page.click('#pc-layer summary');
+      if (p === 'cut') await o.page.click(tool === 'laser' ? '#pc-layer summary' : '#pc-player summary');
       if (p === 'program') { await o.page.setInputFiles('#pc-g-file', path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'fixtures', 'bracket.dxf')); await until(async () => /contours/.test(await text(o.page, '#pc-g-stats'))); }
       await sleep(150);
       const m = await o.page.evaluate(() => {

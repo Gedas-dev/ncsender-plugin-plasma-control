@@ -188,7 +188,7 @@
     </div>
     <nav class="pc-nav" id="pc-nav">
       <button type="button" class="pc-nav-btn active" data-page="cut"><span class="pc-dot" id="pc-dot-cut"></span><span class="pc-nav-label">Cut</span></button>
-      <button type="button" class="pc-nav-btn" data-page="program" data-tool-only="laser"><span class="pc-dot" id="pc-dot-program"></span><span class="pc-nav-label">Program</span></button>
+      <button type="button" class="pc-nav-btn" data-page="program"><span class="pc-dot" id="pc-dot-program"></span><span class="pc-nav-label">Program</span></button>
       <button type="button" class="pc-nav-btn" data-page="materials"><span class="pc-dot" id="pc-dot-materials"></span><span class="pc-nav-label">Materials</span></button>
       <button type="button" class="pc-nav-btn" data-page="controller"><span class="pc-dot" id="pc-dot-controller"></span><span class="pc-nav-label">Controller</span></button>
       <button type="button" class="pc-nav-btn" data-page="diagnostics"><span class="pc-dot" id="pc-dot-diagnostics"></span><span class="pc-nav-label">Diagnostics</span></button>
@@ -291,6 +291,16 @@
               <label class="pc-field"><span>Kerf width</span><span class="pc-unit"><input type="number" step="0.1" min="0" id="pc-kw"><em>mm</em></span></label>
             </div>
             <label class="pc-check"><input type="checkbox" id="pc-thc"> Automatic torch height control</label>
+            <details class="pc-more" id="pc-player">
+              <summary>Program settings (Program page)</summary>
+              <div class="pc-grid2">
+                <label class="pc-field"><span>Slow start length</span><span class="pc-unit"><input type="number" step="0.5" min="0" max="100" id="pc-pssl"><em>mm</em></span></label>
+                <label class="pc-field"><span>Slow start speed</span><span class="pc-unit"><input type="number" step="5" min="1" max="100" id="pc-psss"><em>% of speed</em></span></label>
+                <label class="pc-field"><span>Small holes under</span><span class="pc-unit"><input type="number" step="1" min="0" max="200" id="pc-phd"><em>mm, 0 = off</em></span></label>
+                <label class="pc-field"><span>Small hole speed</span><span class="pc-unit"><input type="number" step="5" min="10" max="100" id="pc-phs"><em>% of speed</em></span></label>
+              </div>
+              <p class="pc-note">Programs made on the Program page start each cut slower for the slow start length, and cut holes narrower than the size set at the small-hole speed: a slower torch cuts rounder holes. A common start is holes under 2.5 times the thickness at 60 %. Programs from elsewhere are not changed.</p>
+            </details>
             <p class="pc-note">These are starting points. Check them against your cutter's cut chart. The cutting current is set on the cutter itself; it is kept here so you know what to set.</p>
           </div>
           <div class="pc-card">
@@ -500,30 +510,31 @@
               <label class="pc-field"><span>Lead-in length</span><span class="pc-unit"><input type="number" step="0.5" min="0" max="50" id="pc-g-li"><em>mm</em></span></label>
               <label class="pc-field"><span>Lead-out length</span><span class="pc-unit"><input type="number" step="0.5" min="0" max="20" id="pc-g-lo"><em>mm</em></span></label>
               <label class="pc-field"><span>Overcut (minus: leave a tab)</span><span class="pc-unit"><input type="number" step="0.1" min="-20" max="20" id="pc-g-oc"><em>mm</em></span></label>
-              <label class="pc-field"><span>Micro-joints per part</span><input type="number" step="1" min="0" max="20" id="pc-g-mjn"></label>
-              <label class="pc-field"><span>Micro-joint width</span><span class="pc-unit"><input type="number" step="0.05" min="0.05" max="10" id="pc-g-mjw"><em>mm</em></span></label>
-              <label class="pc-field"><span>Cooling at corners under</span><span class="pc-unit"><input type="number" step="5" min="0" max="179" id="pc-g-ca"><em>°, 0 = off</em></span></label>
-              <label class="pc-field"><span>Cooling time</span><span class="pc-unit"><input type="number" step="0.1" min="0" max="30" id="pc-g-cd"><em>s</em></span></label>
+              <label class="pc-field" data-tool-only="laser"><span>Micro-joints per part</span><input type="number" step="1" min="0" max="20" id="pc-g-mjn"></label>
+              <label class="pc-field" data-tool-only="laser"><span>Micro-joint width</span><span class="pc-unit"><input type="number" step="0.05" min="0.05" max="10" id="pc-g-mjw"><em>mm</em></span></label>
+              <label class="pc-field" data-tool-only="laser"><span>Cooling at corners under</span><span class="pc-unit"><input type="number" step="5" min="0" max="179" id="pc-g-ca"><em>°, 0 = off</em></span></label>
+              <label class="pc-field" data-tool-only="laser"><span>Cooling time</span><span class="pc-unit"><input type="number" step="0.1" min="0" max="30" id="pc-g-cd"><em>s</em></span></label>
               <label class="pc-field"><span>Skip holes smaller than</span><span class="pc-unit"><input type="number" step="0.5" min="0" max="100" id="pc-g-sh"><em>mm, 0 = cut all</em></span></label>
               <label class="pc-field"><span>Open lines</span><select id="pc-g-open-paths"><option value="cut">Cut them along the line</option><option value="skip">Leave them out</option></select></label>
               <label class="pc-field"><span>Cutting order</span><select id="pc-g-order"><option value="nearest">Nearest part next</option><option value="rows">Row by row</option></select></label>
-              <label class="pc-field"><span>Pierce and height control</span><select id="pc-g-plugin"><option value="auto">Auto</option><option value="yes">Plasma plugin</option><option value="no">In the program</option></select></label>
+              <label class="pc-field" data-tool-only="laser"><span>Pierce and height control</span><select id="pc-g-plugin"><option value="auto">Auto</option><option value="yes">Plasma plugin</option><option value="no">In the program</option></select></label>
             </div>
-            <label class="pc-check"><input type="checkbox" id="pc-g-mjh"> Micro-joints on holes too</label>
-            <p class="pc-note">Kerf, power, speed, gas, focus and the pierce come from the laser material chosen on the Cut page. Holes are cut before their part, parts inside a hole before that hole. Pierce and height control: Auto uses grblHAL's plasma plugin when the controller has it; In the program pierces with G4 dwells and holds the cut height above Z0.</p>
+            <label class="pc-check" data-tool-only="laser"><input type="checkbox" id="pc-g-mjh"> Micro-joints on holes too</label>
+            <p class="pc-note" data-tool-only="laser">Kerf, power, speed, gas, focus and the pierce come from the laser material chosen on the Cut page. Holes are cut before their part, parts inside a hole before that hole. Pierce and height control: Auto uses grblHAL's plasma plugin when the controller has it; In the program pierces with G4 dwells and holds the cut height above Z0.</p>
+            <p class="pc-note" data-tool-only="plasma">Kerf, speed, pierce height, pierce delay, cut height and torch height control come from the plasma material chosen on the Cut page, and are sent to grblHAL's plasma plugin at the top of the program. Holes are cut before their part, parts inside a hole before that hole. Plasma and laser keep their own settings on this page.</p>
           </div>
         </div>
         <div class="pc-card" style="margin-top:14px">
           <div class="pc-card-head"><h3>Preview</h3><span class="pc-note" id="pc-g-stats"></span></div>
           <div class="pc-canvas-wrap"><canvas id="pc-g-canvas"></canvas><div class="pc-canvas-empty" id="pc-g-empty">Open a DXF drawing to see the cut.</div></div>
-          <div class="pc-legend"><span><i style="background:#5ec8ff"></i>Cut</span><span><i style="background:#7ee08a"></i>Lead-in and lead-out</span><span><i style="background:#8a93a6"></i>Rapid move</span><span><i style="background:#ff5a5a;width:8px;height:8px;border-radius:50%"></i>Pierce</span><span><i style="background:#ffc04d"></i>Micro-joint, cooling point</span></div>
+          <div class="pc-legend"><span><i style="background:#5ec8ff"></i>Cut</span><span><i style="background:#7ee08a"></i>Lead-in and lead-out</span><span><i style="background:#8a93a6"></i>Rapid move</span><span><i style="background:#ff5a5a;width:8px;height:8px;border-radius:50%"></i>Pierce</span><span data-tool-only="laser"><i style="background:#ffc04d"></i>Micro-joint, cooling point</span></div>
           <ul class="pc-warns" id="pc-g-warns"></ul>
           <div class="pc-btns">
             <button type="button" class="pc-go" id="pc-g-load" disabled>Load into ncSender</button>
             <button type="button" class="pc-btn" id="pc-g-save" disabled>Download G-code</button>
           </div>
           <div class="pc-msg" id="pc-g-msg" hidden></div>
-          <p class="pc-note">Loading only loads the program: the laser does not fire and nothing moves. Check it on the Cut page and probe the sheet surface (Z0), then start it with ncSender's Start button.</p>
+          <p class="pc-note">Loading only loads the program: the laser or torch does not fire and nothing moves. Check it on the Cut page and probe the sheet surface (Z0), then start it with ncSender's Start button.</p>
         </div>
       </div>
 
@@ -952,7 +963,42 @@ var PC = (function () {
 
   // Everything the program maker needs from the settings, so tests can check
   // it without the page. Returns { mat, g } for CAM.gcode, or { error }.
-  function programSetup(cfg, m, fw, version) {
+  // The plasma plugin's material line for a plasma material, as the plugin
+  // writes it (materialLine in commands.js); a test keeps them equal.
+  function plasmaLine(m) {
+    var f = function (n) { var t = (Math.round(n * 1000) / 1000).toFixed(3).replace(/0+$/, '').replace(/\.$/, ''); return t === '-0' ? '0' : t; };
+    var name = (m.group + (m.thickness ? ' ' + f(m.thickness) + ' mm' : '')).replace(/[^A-Za-z0-9 ._\/-]/g, '').replace(/\s+/g, ' ').substring(0, 40);
+    var parts = ['o=0', 'ph=' + f(m.pierceHeight), 'pd=' + f(m.pierceDelay), 'ch=' + f(m.cutHeight), 'fr=' + f(m.feed)];
+    if (m.kerf > 0) parts.push('kw=' + f(m.kerf));
+    if (m.cutVolts) parts.push('cv=' + f(m.cutVolts));
+    if (m.amps > 0) parts.push('ca=' + f(m.amps));
+    parts.push('th=' + (m.thc ? '1' : '0'));
+    parts.push('na=[' + name + ']');
+    return '(' + parts.join(',') + ')';
+  }
+
+  function plasmaSetup(cfg, m, fw, version) {
+    if (!m) return { error: 'Choose a plasma material on the Cut page first.' };
+    if (fw && fw.plugin === false) return { error: 'Plasma programs need grblHAL\'s plasma plugin: it waits for arc OK, pierces and runs the torch height control. The controller does not have it.' };
+    var cam = cfg.camPlasma;
+    var mat = { power: 100, speed: m.feed, pierceHeight: m.pierceHeight, pierceDelay: m.pierceDelay, cutHeight: m.cutHeight, kerf: m.kerf, thc: m.thc, mode: 'M3', amps: m.amps,
+      pierceStages: [], slowStart: m.slowStart || { length: 0, speed: 50 }, slowStop: { length: 0, speed: 100 }, laserOnDelay: 0, extraBlow: 0, holeDiameter: m.holeDiameter || 0, holeSpeed: m.holeSpeed || 100 };
+    return {
+      plugin: true,
+      tool: 'plasma',
+      mat: mat,
+      g: {
+        tool: 'plasma', sMax: 1000, sMaxKnown: true, plugin: true, materialLine: plasmaLine(m), gasSwitch: 'manual',
+        focus: null, pressure: null, microJoints: { count: 0, width: 0 }, cooling: { angle: 0, delay: 0 },
+        retract: cfg.probe && cfg.probe.retract > 0 ? cfg.probe.retract : 5,
+        name: m.group + (m.thickness ? ' ' + m.thickness + ' mm' : ''), version: version || ''
+      },
+      plan: { kerf: m.kerf, leadIn: cam.leadIn, leadType: cam.leadType, leadOut: cam.leadOut, overcut: cam.overcut, smallHole: cam.smallHole, openPaths: cam.openPaths, order: cam.order, origin: cam.origin, joinTol: cam.joinTol, copiesX: cam.copiesX, copiesY: cam.copiesY, gapX: cam.gapX, gapY: cam.gapY }
+    };
+  }
+
+  function programSetup(cfg, m, fw, version, tool) {
+    if (tool === 'plasma') return plasmaSetup(cfg, m, fw, version);
     if (!m) return { error: 'Choose a laser material on the Cut page first.' };
     var l = cfg.laser, cam = cfg.cam;
     var plugin = cam.usePlugin === 'yes' || (cam.usePlugin === 'auto' && fw && fw.plugin === true);
@@ -999,7 +1045,7 @@ var PC = (function () {
     return (n || 'laser program') + '.nc';
   }
 
-  return { SETTINGS: SETTINGS, PLASMA_MODES: PLASMA_MODES, parseFirmware: parseFirmware, parseInfo: parseInfo, parseThc: parseThc, statusField: statusField, lamps: lamps, laserLamps: laserLamps, parseAccessories: parseAccessories, parseSpeed: parseSpeed, powerS: powerS, focusLine: focusLine, thcState: thcState, machine: machine, canAct: canAct, probeLines: probeLines, checkSetting: checkSetting, settingWrites: settingWrites, settingById: settingById, groups: groups, readiness: readiness, verdict: verdict, duration: duration, share: share, pressureLine: pressureLine, laserLine: laserLine, programSetup: programSetup, programName: programName };
+  return { SETTINGS: SETTINGS, PLASMA_MODES: PLASMA_MODES, parseFirmware: parseFirmware, parseInfo: parseInfo, parseThc: parseThc, statusField: statusField, lamps: lamps, laserLamps: laserLamps, parseAccessories: parseAccessories, parseSpeed: parseSpeed, powerS: powerS, focusLine: focusLine, thcState: thcState, machine: machine, canAct: canAct, probeLines: probeLines, checkSetting: checkSetting, settingWrites: settingWrites, settingById: settingById, groups: groups, readiness: readiness, verdict: verdict, duration: duration, share: share, pressureLine: pressureLine, laserLine: laserLine, programSetup: programSetup, programName: programName, plasmaLine: plasmaLine };
 })();
 /* PC-CORE-END */
 /* PC-CAM-START: DXF to laser G-code, without the page, so tests can run it on its own. */
@@ -1803,7 +1849,7 @@ var CAM = (function () {
       if (len2 > 0.05) outLead.push({ t: 'L', x1: last.x2, y1: last.y2, x2: last.x2 + ne[0] * len2, y2: last.y2 + ne[1] * len2 });
     }
     var start = lead.length ? [lead[0].x1, lead[0].y1] : s;
-    return { path: full, lead: lead, out: outLead, hole: ci.hole, closed: true, pierce: start, length: L };
+    return { path: full, lead: lead, out: outLead, hole: ci.hole, closed: true, pierce: start, length: L, size: Math.min(ci.box.x1 - ci.box.x0, ci.box.y1 - ci.box.y0) };
   }
 
   // ---------------------------------------------------------------- G-code
@@ -1865,7 +1911,8 @@ var CAM = (function () {
     function S(pct) { return Math.round(Math.max(0, Math.min(100, pct)) * sMax / 100 * 100) / 100; }
     var cutS = S(mat.power);
     var speed = mat.speed;
-    var usePlugin = !!g.plugin;
+    var plasma = g.tool === 'plasma';
+    var usePlugin = !!g.plugin || plasma;
     var mode = usePlugin ? 'M3' : (mat.mode === 'M3' ? 'M3' : 'M4');
     var stages = mat.pierceStages && mat.pierceStages.length ? mat.pierceStages : [{ height: mat.pierceHeight, time: mat.pierceDelay, power: mat.piercePower > 0 ? mat.piercePower : mat.power, pressure: null, focus: null }];
     var ss = mat.slowStart || { length: 0, speed: 100 };
@@ -1874,13 +1921,18 @@ var CAM = (function () {
     var cool = g.cooling || { angle: 0, delay: 0 };
     var notes = [];
 
-    lines.push('(' + (g.title || 'Laser program') + ')');
+    lines.push('(' + (g.title || (plasma ? 'Plasma program' : 'Laser program')) + ')');
     lines.push('(Made by Plasma & Laser Control ' + (g.version || '') + (g.file ? ' from ' + String(g.file).replace(/[()]/g, '') : '') + ')');
-    lines.push('(Material: ' + String(g.name || '').replace(/[()]/g, '') + ', ' + mat.power + ' % = S' + cutS + ' of S' + sMax + ', ' + speed + ' mm/min, ' + mat.gas + (mat.pressure ? ' ' + mat.pressure + ' bar' : '') + ')');
-    if (mat.frequency || mat.duty) lines.push('(Pulse: ' + (mat.frequency || 0) + ' Hz, duty ' + (mat.duty || 100) + ' %. Set on the laser source; grblHAL sets only the power.)');
-    lines.push('(Z0 is the sheet surface: probe it first. Laser mode $32 = 1.)');
+    if (plasma) {
+      lines.push('(Material: ' + String(g.name || '').replace(/[()]/g, '') + (mat.amps > 0 ? ', ' + mat.amps + ' A' : '') + ', ' + speed + ' mm/min)');
+      lines.push('(Z0 is the sheet surface: probe it first.)');
+    } else {
+      lines.push('(Material: ' + String(g.name || '').replace(/[()]/g, '') + ', ' + mat.power + ' % = S' + cutS + ' of S' + sMax + ', ' + speed + ' mm/min, ' + mat.gas + (mat.pressure ? ' ' + mat.pressure + ' bar' : '') + ')');
+      if (mat.frequency || mat.duty) lines.push('(Pulse: ' + (mat.frequency || 0) + ' Hz, duty ' + (mat.duty || 100) + ' %. Set on the laser source; grblHAL sets only the power.)');
+      lines.push('(Z0 is the sheet surface: probe it first. Laser mode $32 = 1.)');
+    }
     lines.push('G21 G90 G17 G94');
-    if (usePlugin) lines.push('(M3 throughout: grblHAL\'s plasma plugin pierces and runs the height control.)');
+    if (usePlugin && !plasma) lines.push('(M3 throughout: grblHAL\'s plasma plugin pierces and runs the height control.)');
     if (usePlugin && g.materialLine) lines.push(g.materialLine);
     var gon = gasOn(g.gasSwitch), goff = gasOff(g.gasSwitch);
     var em = emitter(lines);
@@ -1970,6 +2022,9 @@ var CAM = (function () {
         for (var cc = 0; cc < cs.length; cc++) coolAt.push(leadLen + cs[cc]);
         stats.cooling += coolAt.length;
       }
+      // Small holes cut slower (set per material); 100 % leaves the speed.
+      var holeF = 1;
+      if (c.hole && c.closed && mat.holeDiameter > 0 && c.size > 0 && c.size < mat.holeDiameter) { holeF = Math.max(1, Math.min(100, mat.holeSpeed || 100)) / 100; stats.slowHoles = (stats.slowHoles || 0) + 1; }
       var marks = [0, total];
       if (ss.length > 0) marks.push(Math.min(total, ss.length));
       if (se.length > 0) marks.push(Math.max(0, total - se.length));
@@ -1980,8 +2035,8 @@ var CAM = (function () {
       for (var mi = 0; mi < marks.length; mi++) if (!uniq.length || marks[mi] - uniq[uniq.length - 1] > 1e-6) uniq.push(marks[mi]);
       for (var p = 0; p + 1 < uniq.length; p++) {
         var a0 = uniq[p], a1 = uniq[p + 1], mid = (a0 + a1) / 2;
-        var f = speed;
-        if (ss.length > 0 && mid < ss.length) f = speed * (ss.speed || 100) / 100;
+        var f = speed * holeF;
+        if (ss.length > 0 && mid < ss.length) f = Math.min(f, speed * (ss.speed || 100) / 100);
         if (se.length > 0 && mid > total - se.length) f = Math.min(f, speed * (se.speed || 100) / 100);
         var inGap = false;
         for (var gj = 0; gj < gaps.length; gj++) if (mid > gaps[gj][0] && mid < gaps[gj][1]) inGap = true;
@@ -1997,7 +2052,9 @@ var CAM = (function () {
       stats.cut += total;
       lines.push('M5');
       beamOn = false;
-      if (!usePlugin) lines.push('G0 Z' + f4(safeZ));
+      // Always lift before the rapid move: a part that tipped up after its
+      // cut must not catch the head.
+      lines.push('G0 Z' + f4(safeZ));
       var lastEl = whole[whole.length - 1];
       px = lastEl.x2; py = lastEl.y2;
       em.reset();
@@ -2223,7 +2280,7 @@ var CAM = (function () {
     controller: { title: 'Controller', sub: function () { return tool() === 'laser' ? 'grblHAL laser settings: laser mode and the S range' : 'grblHAL plasma plugin: what it has and how it is set'; } },
     diagnostics: { title: 'Diagnostics', sub: function () { return 'Controller signals, read live'; } },
     devices: { title: 'Devices', sub: function () { return 'The parts of your ' + (tool() === 'laser' ? 'laser' : 'plasma table'); } },
-    program: { title: 'Program', sub: function () { return 'Make a laser program from a DXF drawing'; } },
+    program: { title: 'Program', sub: function () { return 'Make a ' + (tool() === 'plasma' ? 'plasma' : 'laser') + ' program from a DXF drawing'; } },
     consumables: { title: 'Consumables', sub: function () { return tool() === 'laser' ? 'Laser-on time since the laser source was replaced' : 'Pierces and arc-on time since each part was replaced'; } }
   };
 
@@ -2301,6 +2358,10 @@ var CAM = (function () {
     { id: 'pc-fr', key: 'feed', min: 1, max: 50000, t: 'plasma' },
     { id: 'pc-ca', key: 'amps', min: 0, max: 400, t: 'plasma' },
     { id: 'pc-kw', key: 'kerf', min: 0, max: 20, t: 'plasma' },
+    { id: 'pc-pssl', key: 'slowStart.length', min: 0, max: 100, t: 'plasma' },
+    { id: 'pc-psss', key: 'slowStart.speed', min: 1, max: 100, t: 'plasma' },
+    { id: 'pc-phd', key: 'holeDiameter', min: 0, max: 200, t: 'plasma' },
+    { id: 'pc-phs', key: 'holeSpeed', min: 10, max: 100, t: 'plasma' },
     { id: 'pc-lp', key: 'power', min: 0.1, max: 100, t: 'laser' },
     { id: 'pc-ls', key: 'speed', min: 1, max: 100000, t: 'laser' },
     { id: 'pc-lbar', key: 'pressure', min: 0, max: 40, t: 'laser' },
@@ -2321,7 +2382,7 @@ var CAM = (function () {
   ];
   // Layer settings live one level down (slowStart.length); a material made
   // before 0.3.0 may not have them yet.
-  var FIELD_DEFAULTS = { piercePower: 0, laserOnDelay: 0, extraBlow: 0, frequency: 0, duty: 100, 'slowStart.length': 0, 'slowStart.speed': 50, 'slowStop.length': 0, 'slowStop.speed': 50 };
+  var FIELD_DEFAULTS = { holeDiameter: 0, holeSpeed: 60, piercePower: 0, laserOnDelay: 0, extraBlow: 0, frequency: 0, duty: 100, 'slowStart.length': 0, 'slowStart.speed': 50, 'slowStop.length': 0, 'slowStop.speed': 50 };
   function getK(m, key) {
     var parts = key.split('.');
     var v = m;
@@ -3323,7 +3384,7 @@ var CAM = (function () {
     $('pc-page-sub').textContent = PAGES[S.page].sub();
     $('pc-new-thick').min = t === 'laser' ? '0' : '0.1';
     $('pc-new-group').placeholder = t === 'laser' ? 'Copper' : 'Stainless steel';
-    if (t === 'plasma' && S.page === 'program') showPage('cut');
+    fillCam();
     msg('pc-cut-msg', '');
     msg('pc-mat-msg', '');
     msg('pc-c-msg', '');
@@ -3439,14 +3500,18 @@ var CAM = (function () {
   var CAM_SELECTS = { 'pc-g-lt': ['leadType', ['line', 'arc', 'none']], 'pc-g-units': ['units', ['auto', 'mm', 'in']], 'pc-g-origin': ['origin', ['lowerLeft', 'drawing']],
     'pc-g-open-paths': ['openPaths', ['cut', 'skip']], 'pc-g-order': ['order', ['nearest', 'rows']], 'pc-g-plugin': ['usePlugin', ['auto', 'yes', 'no']] };
 
-  function camGet(path) { var p = path.split('.'), v = S.cfg.cam; for (var i = 0; i < p.length; i++) v = v[p[i]]; return v; }
-  function camSet(path, v) { var p = path.split('.'), o = S.cfg.cam; for (var i = 0; i < p.length - 1; i++) o = o[p[i]]; o[p[p.length - 1]] = v; }
+  // Plasma and laser keep their own program settings.
+  function camObj() { return tool() === 'plasma' ? S.cfg.camPlasma : S.cfg.cam; }
+  function camGet(path) { var p = path.split('.'), v = camObj(); for (var i = 0; i < p.length; i++) v = v[p[i]]; return v; }
+  function camSet(path, v) { var p = path.split('.'), o = camObj(); for (var i = 0; i < p.length - 1; i++) o = o[p[i]]; o[p[p.length - 1]] = v; }
 
   function fillCam() {
     if (!S.cfg) return;
     CAM_FIELDS.forEach(function (f) { if (document.activeElement !== $(f[0])) $(f[0]).value = camGet(f[1]); });
     for (var id in CAM_SELECTS) if (Object.prototype.hasOwnProperty.call(CAM_SELECTS, id)) $(id).value = camGet(CAM_SELECTS[id][0]);
     $('pc-g-mjh').checked = S.cfg.cam.microJoints.holes;
+    var sub = PAGES.program.sub();
+    if (S.page === 'program') $('pc-page-sub').textContent = sub;
   }
 
   CAM_FIELDS.forEach(function (f) {
@@ -3528,23 +3593,24 @@ var CAM = (function () {
     $('pc-g-warns').innerHTML = '';
     $('pc-g-load').disabled = true;
     $('pc-g-save').disabled = true;
-    var lm = laserMaterial();
+    var lm = activeMaterial();
     $('pc-g-mat').textContent = lm ? lm.group + (lm.thickness ? ' ' + fmt(lm.thickness) + ' mm' : '') : '';
     drawPreview();
   }
 
   function makeProgram() {
     if (!S.dxf || !S.cfg) return;
-    var lm = laserMaterial();
-    $('pc-g-mat').textContent = lm ? lm.group + (lm.thickness ? ' ' + fmt(lm.thickness) + ' mm' : '') : 'No laser material';
+    var isPlasma = tool() === 'plasma';
+    var lm = activeMaterial();
+    $('pc-g-mat').textContent = lm ? lm.group + (lm.thickness ? ' ' + fmt(lm.thickness) + ' mm' : '') : 'No material';
     $('pc-g-name').textContent = S.dxf.name;
-    var setup = PC.programSetup(S.cfg, lm, S.fw, S.version);
+    var setup = PC.programSetup(S.cfg, lm, S.fw, S.version, tool());
     var warns = [];
     S.made = null;
     if (setup.error) {
       warns.push(setup.error);
     } else {
-      var cam = S.cfg.cam;
+      var cam = camObj();
       var read = CAM.readDxf(S.dxf.text, { units: cam.units === 'auto' ? null : cam.units, skipLayers: S.dxf.off, tolerance: 0.01 });
       var planned = CAM.plan(read.els, setup.plan);
       var name = PC.programName(S.dxf.name, lm);
@@ -3553,14 +3619,22 @@ var CAM = (function () {
       var made = CAM.gcode(planned, setup.mat, setup.g);
       warns = warns.concat(read.warnings, planned.warnings, made.notes);
       if (cam.units === 'auto' && read.units === null && read.els.length) warns.push('The drawing does not say its units, so millimetres are used. Choose Inches above if it was drawn in inches.');
-      if (!setup.g.sMaxKnown) warns.push('The controller has not reported $30 yet, so S1000 is used as full power. Read the controller on the Controller page, and the program is made again.');
-      if (setup.plugin && setup.mat.mode === 'M4') warns.push('With the plasma plugin the program uses M3 (constant power) throughout.');
-      if (!setup.plugin && lm.thc) warns.push('Programs made without the plasma plugin keep the head at the cut height above Z0; the height controller does not follow the sheet. Probe the sheet first.');
-      if (setup.g.gasSwitch === 'manual') warns.push(lm.gas + ' is switched by hand: open it before you start.');
-      if (lm.frequency > 0) warns.push('Set the pulse frequency (' + fmt(lm.frequency, 0) + ' Hz) and duty (' + fmt(lm.duty, 0) + ' %) on the laser source; grblHAL sets only the power.');
+      if (isPlasma) {
+        if (!S.fw || S.fw.plugin !== true) warns.push('The controller has not been read yet, so it is not known whether it has grblHAL\'s plasma plugin. Plasma programs need it.');
+        if (lm.amps > 0) warns.push('Set the cutter to ' + fmt(lm.amps, 0) + ' A before you start.');
+        var tiny = 0;
+        for (var tc = 0; tc < planned.cuts.length; tc++) if (planned.cuts[tc].hole && planned.cuts[tc].size > 0 && lm.thickness > 0 && planned.cuts[tc].size < lm.thickness) tiny++;
+        if (tiny) warns.push(tiny + (tiny === 1 ? ' hole is' : ' holes are') + ' smaller across than the sheet is thick (' + fmt(lm.thickness) + ' mm). Plasma does not cut such holes cleanly: drill them, or skip them with Skip holes smaller than.');
+        if (made.stats.slowHoles) warns.push(made.stats.slowHoles + (made.stats.slowHoles === 1 ? ' hole is' : ' holes are') + ' cut at ' + fmt(lm.holeSpeed, 0) + ' % of the speed (under ' + fmt(lm.holeDiameter) + ' mm).');
+      }
+      if (!isPlasma && !setup.g.sMaxKnown) warns.push('The controller has not reported $30 yet, so S1000 is used as full power. Read the controller on the Controller page, and the program is made again.');
+      if (!isPlasma && setup.plugin && setup.mat.mode === 'M4') warns.push('With the plasma plugin the program uses M3 (constant power) throughout.');
+      if (!isPlasma && !setup.plugin && lm.thc) warns.push('Programs made without the plasma plugin keep the head at the cut height above Z0; the height controller does not follow the sheet. Probe the sheet first.');
+      if (!isPlasma && setup.g.gasSwitch === 'manual') warns.push(lm.gas + ' is switched by hand: open it before you start.');
+      if (!isPlasma && lm.frequency > 0) warns.push('Set the pulse frequency (' + fmt(lm.frequency, 0) + ' Hz) and duty (' + fmt(lm.duty, 0) + ' %) on the laser source; grblHAL sets only the power.');
       S.made = { text: made.error ? null : made.text, stats: made.stats, planned: planned, name: name, trace: CAM.trace(made.text) };
       var st = made.stats;
-      $('pc-g-stats').textContent = st.contours ? st.contours + ' contours, ' + st.pierces + ' pierces, ' + fmt(st.cut / 1000, 2) + ' m cut, about ' + PC.duration(Math.round(st.time)) + ' laser time' : 'Nothing to cut';
+      $('pc-g-stats').textContent = st.contours ? st.contours + ' contours, ' + st.pierces + ' pierces, ' + fmt(st.cut / 1000, 2) + ' m cut, about ' + PC.duration(Math.round(st.time)) + (isPlasma ? ' torch time' : ' laser time') : 'Nothing to cut';
     }
     $('pc-g-warns').innerHTML = warns.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join('');
     var ok = !!(S.made && S.made.text && S.made.stats.contours);

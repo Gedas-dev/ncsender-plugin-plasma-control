@@ -16,7 +16,7 @@
  * starts a job.
  */
 
-var PC_VERSION = '0.3.0';
+var PC_VERSION = '0.4.0';
 var STORAGE_VERSION = 1;
 var HISTORY_MAX = 20;
 var DRY_RUN_HEADER = '(Plasma & Laser Control dry run: torch and laser commands removed)';
@@ -166,9 +166,10 @@ function text(v, def, maxLen) {
   return s.length > maxLen ? s.substring(0, maxLen) : s;
 }
 
-function copyMaterial(m) {
-  var out = {};
-  for (var k in m) if (Object.prototype.hasOwnProperty.call(m, k)) out[k] = m[k];
+// The starting plasma materials, with the 0.4.0 settings filled in, off.
+function plasmaDefaults() {
+  var out = [];
+  for (var i = 0; i < DEFAULT_MATERIALS.length; i++) out.push(sanitizeMaterial(DEFAULT_MATERIALS[i], i));
   return out;
 }
 
@@ -193,7 +194,11 @@ function sanitizeMaterial(m, i) {
     feed: feed,
     kerf: num(m.kerf, 0, 0, 20),
     cutVolts: volts,
-    thc: m.thc !== false
+    thc: m.thc !== false,
+    // 0.4.0, for programs made on the Program page. Off unless set.
+    slowStart: sanitizeSlow(m.slowStart),
+    holeDiameter: num(m.holeDiameter, 0, 0, 200),
+    holeSpeed: num(m.holeSpeed, 60, 10, 100)
   };
 }
 
@@ -258,13 +263,17 @@ function sanitizeSlow(v) {
 
 var LEAD_TYPES = ['line', 'arc', 'none'];
 // Settings for making programs from drawings (the Make program page).
-function sanitizeCam(c) {
+// Plasma leads are longer and curved, so plasma keeps its own settings.
+var CAM_DEFAULTS = { leadIn: 2, leadType: 'line' };
+var CAM_DEFAULTS_PLASMA = { leadIn: 5, leadType: 'arc' };
+function sanitizeCam(c, d) {
+  d = d || CAM_DEFAULTS;
   if (!c || typeof c !== 'object') c = {};
   var mj = c.microJoints && typeof c.microJoints === 'object' ? c.microJoints : {};
   var cool = c.cooling && typeof c.cooling === 'object' ? c.cooling : {};
   return {
-    leadIn: num(c.leadIn, 2, 0, 50),
-    leadType: LEAD_TYPES.indexOf(c.leadType) >= 0 ? c.leadType : 'line',
+    leadIn: num(c.leadIn, d.leadIn, 0, 50),
+    leadType: LEAD_TYPES.indexOf(c.leadType) >= 0 ? c.leadType : d.leadType,
     leadOut: num(c.leadOut, 0, 0, 20),
     overcut: num(c.overcut, 0, -20, 20),
     microJoints: { count: Math.round(num(mj.count, 0, 0, 20)), width: num(mj.width, 0.3, 0.05, 10), holes: mj.holes === true },
@@ -347,7 +356,7 @@ var buildInitialConfig = function (raw) {
   var mats = sanitizeMaterials(raw.materials);
   if (!mats) {
     mats = [];
-    for (var i = 0; i < DEFAULT_MATERIALS.length; i++) mats.push(copyMaterial(DEFAULT_MATERIALS[i]));
+    mats = plasmaDefaults();
   }
   var selected = text(raw.selectedMaterialId, '', 40);
   var found = false;
@@ -376,6 +385,7 @@ var buildInitialConfig = function (raw) {
     selectedLaserId: lsel,
     laser: sanitizeLaserConfig(rawLaser),
     cam: sanitizeCam(raw.cam),
+    camPlasma: sanitizeCam(raw.camPlasma, CAM_DEFAULTS_PLASMA),
     checkOnLoad: raw.checkOnLoad !== false,
     noticeOnLoad: raw.noticeOnLoad === true,
     probe: {
@@ -1025,7 +1035,7 @@ function handleRequest(p) {
   var u;
   if (action === 'hello') {
     u = loadUsage();
-    return { ok: true, version: PC_VERSION, config: cfg, defaults: DEFAULT_MATERIALS, laserDefaults: laserDefaults(cfg.laser.sourceKw), laserSets: { 3: laserDefaults(3), 6: laserDefaults(6), 12: laserDefaults(12) }, gasSwitches: GAS_SWITCHES, usage: publicUsage(u), lastCheck: u.lastCheck };
+    return { ok: true, version: PC_VERSION, config: cfg, defaults: plasmaDefaults(), laserDefaults: laserDefaults(cfg.laser.sourceKw), laserSets: { 3: laserDefaults(3), 6: laserDefaults(6), 12: laserDefaults(12) }, gasSwitches: GAS_SWITCHES, usage: publicUsage(u), lastCheck: u.lastCheck };
   }
   if (action === 'check') {
     var prog = pluginContext.getProgram();
