@@ -419,7 +419,7 @@
               <label class="pc-field" data-tool-only="plasma"><span>Floating head travel</span><span class="pc-unit"><input type="number" id="pc-p-off" step="0.1" min="0"><em>mm</em></span></label>
               <label class="pc-field" data-tool-only="plasma"><span>Then lift to</span><span class="pc-unit"><input type="number" id="pc-p-lift" step="1" min="1"><em>mm</em></span></label>
               <label class="pc-field" data-tool-only="laser"><span>Probe offset</span><span class="pc-unit"><input type="number" id="pc-p-plate" step="0.1" min="0"><em>mm</em></span></label>
-              <label class="pc-field" data-tool-only="laser"><span>Then lift to</span><span class="pc-unit"><input type="number" id="pc-p-lretract" step="1" min="1"><em>mm</em></span></label>
+              <label class="pc-field" data-tool-only="laser"><span>Then lift by</span><span class="pc-unit"><input type="number" id="pc-p-lretract" step="1" min="1"><em>mm</em></span></label>
             </div>
             <p class="pc-note" data-tool-only="plasma">Probe surface lowers the torch until the probe input trips (floating head switch or ohmic contact), sets Z0 at the plate surface, and lifts. Floating head travel is how far the head moves before its switch trips; use 0 for ohmic sensing.</p>
             <p class="pc-note" data-tool-only="laser">Probe surface lowers the cutting head until the probe input trips (the height controller's touch signal, or a touch plate), sets Z0 at the sheet surface, and lifts. Probe offset is how far above the sheet the head is when the probe trips; use 0 for a touch signal at the nozzle, or the plate thickness for a plate.</p>
@@ -803,7 +803,8 @@ var PC = (function () {
   // surface is switchOffset above the trip point.
   // zeroAt: the Z of the trip point once Z0 is the plate surface. Plasma:
   // minus the floating head travel. Laser: plus the touch plate thickness.
-  // lift: where the torch or laser head goes afterwards.
+  // lift: how far above Z0, and above the trip point, the head ends.
+  function liftTo(zeroAt, lift) { return round3(Math.max(lift, zeroAt + lift)); }
   function probeLines(probe, wpos, zeroAt, lift) {
     if (!wpos) return null;
     var target = round3(wpos.z - probe.distance);
@@ -811,8 +812,29 @@ var PC = (function () {
       'G21 G90',
       'G38.2 Z' + target + ' F' + round3(probe.feed),
       'G10 L20 P0 Z' + round3(zeroAt),
-      'G0 Z' + round3(lift)
+      'G0 Z' + liftTo(zeroAt, lift)
     ];
+  }
+
+  // Whether a program could still switch the torch or laser on, read the way
+  // grblHAL reads it: comments, spaces and tabs dropped, numbers as values.
+  // A second look at a dry-run copy, on its own rules, before it is loaded.
+  function firesIn(text) {
+    var lines = String(text).split('\n');
+    for (var i = 0; i < lines.length; i++) {
+      var l = lines[i].replace(/\([^)]*\)?|;.*/g, '').replace(/\s+/g, '');
+      if (/M[\[#]|#</i.test(l)) return i + 1;
+      var re = /M([+-]?[0-9.]+)/gi, m;
+      while ((m = re.exec(l))) { var n = Math.floor(Number(m[1])); if (n === 3 || n === 4 || n === 62 || n === 64) return i + 1; }
+    }
+    return 0;
+  }
+
+  // Focus and gas pressure each need an analog output of their own.
+  function sameOutput(laser) {
+    var af = laser && laser.autofocus, po = laser && laser.pressureOut;
+    if (!af || !po || af.method !== 'analog' || po.method !== 'analog' || af.port !== po.port) return null;
+    return 'The focus and the gas pressure are both set on analog output ' + af.port + '. Choose another output for one of them on the Devices page.';
   }
 
   // Same rule as focusLine in commands.js, for the check before cutting.
@@ -980,7 +1002,7 @@ var PC = (function () {
 
   function plasmaSetup(cfg, m, fw, version) {
     if (!m) return { error: 'Choose a plasma material on the Cut page first.' };
-    if (fw && fw.plugin === false) return { error: 'Plasma programs need grblHAL\'s plasma plugin: it waits for arc OK, pierces and runs the torch height control. The controller does not have it.' };
+    if (fw && fw.known !== false && fw.plugin === false) return { error: 'Plasma programs need grblHAL\'s plasma plugin: it waits for arc OK, pierces and runs the torch height control. The controller does not have it.' };
     var cam = cfg.camPlasma;
     var mat = { power: 100, speed: m.feed, pierceHeight: m.pierceHeight, pierceDelay: m.pierceDelay, cutHeight: m.cutHeight, kerf: m.kerf, thc: m.thc, mode: 'M3', amps: m.amps,
       pierceStages: [], slowStart: m.slowStart || { length: 0, speed: 50 }, slowStop: { length: 0, speed: 100 }, laserOnDelay: 0, extraBlow: 0, holeDiameter: m.holeDiameter || 0, holeSpeed: m.holeSpeed || 100 };
@@ -1003,6 +1025,8 @@ var PC = (function () {
     if (!m) return { error: 'Choose a laser material on the Cut page first.' };
     var l = cfg.laser, cam = cfg.cam;
     if (l.extraction && l.extraction !== 'off' && l.extraction === (l.gas[m.gas] || 'manual')) return { error: 'The extraction and the ' + (m.gas === 'O2' ? 'oxygen' : m.gas === 'N2' ? 'nitrogen' : 'air') + ' are both switched by ' + l.extraction + '. Choose another output for one of them on the Devices page.' };
+    var shared = sameOutput(l);
+    if (shared) return { error: shared };
     var plugin = cam.usePlugin === 'yes' || (cam.usePlugin === 'auto' && fw && fw.plugin === true);
     var stages = m.pierceStages && m.pierceStages.length ? m.pierceStages : null;
     var p1 = stages ? stages[0] : { height: m.pierceHeight, time: m.pierceDelay };
@@ -1048,7 +1072,7 @@ var PC = (function () {
     return (n || 'laser program') + '.nc';
   }
 
-  return { SETTINGS: SETTINGS, PLASMA_MODES: PLASMA_MODES, parseFirmware: parseFirmware, parseInfo: parseInfo, parseThc: parseThc, statusField: statusField, lamps: lamps, laserLamps: laserLamps, parseAccessories: parseAccessories, parseSpeed: parseSpeed, powerS: powerS, focusLine: focusLine, thcState: thcState, machine: machine, canAct: canAct, probeLines: probeLines, checkSetting: checkSetting, settingWrites: settingWrites, settingById: settingById, groups: groups, readiness: readiness, verdict: verdict, duration: duration, share: share, pressureLine: pressureLine, laserLine: laserLine, programSetup: programSetup, programName: programName, plasmaLine: plasmaLine };
+  return { SETTINGS: SETTINGS, PLASMA_MODES: PLASMA_MODES, parseFirmware: parseFirmware, parseInfo: parseInfo, parseThc: parseThc, statusField: statusField, lamps: lamps, laserLamps: laserLamps, parseAccessories: parseAccessories, parseSpeed: parseSpeed, powerS: powerS, focusLine: focusLine, thcState: thcState, machine: machine, canAct: canAct, probeLines: probeLines, liftTo: liftTo, firesIn: firesIn, sameOutput: sameOutput, checkSetting: checkSetting, settingWrites: settingWrites, settingById: settingById, groups: groups, readiness: readiness, verdict: verdict, duration: duration, share: share, pressureLine: pressureLine, laserLine: laserLine, programSetup: programSetup, programName: programName, plasmaLine: plasmaLine };
 })();
 /* PC-CORE-END */
 /* PC-CAM-START: DXF to laser G-code, without the page, so tests can run it on its own. */
@@ -1145,7 +1169,7 @@ var CAM = (function () {
   }
 
   // De Boor evaluation of a (rational) B-spline.
-  function splineEls(s, tol) {
+  function splineEls(s, step) {
     var p = s.degree, k = s.knots, c = s.ctrl, w = s.weights;
     if (c.length < 2) {
       if (s.fit.length >= 2) return lineStrip(s.fit);
@@ -1176,7 +1200,7 @@ var CAM = (function () {
     var u0 = k[p], u1 = k[c.length];
     var poly = 0;
     for (var i2 = 0; i2 + 1 < c.length; i2++) poly += dist(c[i2][0], c[i2][1], c[i2 + 1][0], c[i2 + 1][1]);
-    var n = Math.min(4000, Math.max(16, Math.ceil(poly / Math.max(0.2, Math.sqrt(tol) * 2))));
+    var n = Math.min(4000, Math.max(16, Math.ceil(poly / step)));
     var pts = [];
     for (var q = 0; q <= n; q++) pts.push(point(u0 + (u1 - u0) * q / n));
     pts[n] = point(u1 - (u1 - u0) * 1e-9);
@@ -1197,15 +1221,48 @@ var CAM = (function () {
     return { t: 'A', cx: cc[0], cy: cc[1], r: e.r * Math.abs(tr.sx), x1: a[0], y1: a[1], x2: b[0], y2: b[1], ccw: mirror ? !e.ccw : e.ccw };
   }
 
+  // Affine maps [a, b, c, d, e, f]: X = a x + c y + e, Y = b x + d y + f.
+  function mul(m, n) {
+    return [m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1], m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3], m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5]];
+  }
+  // An element through a map. A circle scaled unevenly is no circle any more,
+  // so such an arc becomes short lines within tol.
+  function mapEl(e, m, tol) {
+    function P(x, y) { return [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]]; }
+    var a = P(e.x1, e.y1), b = P(e.x2, e.y2);
+    if (e.t === 'L') return [{ t: 'L', x1: a[0], y1: a[1], x2: b[0], y2: b[1] }];
+    var sx = Math.sqrt(m[0] * m[0] + m[1] * m[1]), sy = Math.sqrt(m[2] * m[2] + m[3] * m[3]);
+    var big = Math.max(sx, sy, 1e-12);
+    if (Math.abs(sx - sy) > big * 1e-9 || Math.abs(m[0] * m[2] + m[1] * m[3]) > big * big * 1e-9) {
+      var pts = flatten([e], tol / big);
+      for (var i = 0; i < pts.length; i++) pts[i] = P(pts[i][0], pts[i][1]);
+      return lineStrip(pts);
+    }
+    var c = P(e.cx, e.cy), flip = m[0] * m[3] - m[1] * m[2] < 0;
+    return [{ t: 'A', cx: c[0], cy: c[1], r: e.r * sx, x1: a[0], y1: a[1], x2: b[0], y2: b[1], ccw: flip ? !e.ccw : e.ccw }];
+  }
+
   function readDxf(text, opts) {
     opts = opts || {};
-    var tol = opts.tolerance || 0.01;
     var P = pairs(text);
     var res = { els: [], warnings: [], units: null, skipped: {}, layers: {} };
+    // The units and the largest block scale come first: curves become lines
+    // within the tolerance in millimetres, whatever the drawing's own unit.
+    var insUnits = null, blockScale = 1, inInsert = false;
+    for (var h = 0; h < P.length; h++) {
+      if (insUnits === null && P[h][0] === 9 && P[h][1] === '$INSUNITS' && P[h + 1] && P[h + 1][0] === 70) insUnits = parseInt(P[h + 1][1], 10);
+      if (P[h][0] === 0) inInsert = P[h][1] === 'INSERT';
+      else if (inInsert && (P[h][0] === 41 || P[h][0] === 42)) { var bs = Math.abs(parseFloat(P[h][1])); if (isFinite(bs)) blockScale = Math.max(blockScale, Math.min(bs, 1000)); }
+    }
+    var scale = 1;
+    if (opts.units === 'in') scale = 25.4;
+    else if (opts.units === 'mm') scale = 1;
+    else if (insUnits !== null && UNIT_MM[insUnits]) scale = UNIT_MM[insUnits];
+    var tol = (opts.tolerance || 0.01) / scale;
+    var fitOnly = 0, paper = 0;
     var blocks = {};
     var section = null, i = 0;
     var target = null; // the list entities go into
-    var insUnits = null;
 
     function skip(name) { res.skipped[name] = (res.skipped[name] || 0) + 1; }
 
@@ -1219,6 +1276,7 @@ var CAM = (function () {
         var c = P[i][0], v = P[i][1], n = parseFloat(v);
         if (c === 8) d.layer = v;
         else if (c === 230) d.ex = n;
+        else if (c === 67) d.paper = n === 1;
         else if (type === 'LWPOLYLINE') {
           if (c === 10) { cur = { x: n, y: 0, b: 0 }; d.v.push(cur); }
           else if (c === 20 && cur) cur.y = n;
@@ -1242,6 +1300,9 @@ var CAM = (function () {
           else if (c === 50) { if (type === 'INSERT') d.rot = n; else d.a1 = n; }
           else if (c === 51) d.a2 = n;
           else if (c === 70) d.flags = n;
+          else if (c === 71) d.rows = n;
+          else if (c === 44) d.colGap = n;
+          else if (c === 45) d.rowGap = n;
           else if (c === 2) d.name = v;
         }
         i++;
@@ -1249,7 +1310,10 @@ var CAM = (function () {
       return d;
     }
 
-    function addEntity(d, list) {
+    function addEntity(d, list, inBlock) {
+      // On a paper-space layout (a sheet border, a title block), not the part.
+      if (d.paper) { if (d.type !== 'VIEWPORT') paper++; return; }
+      var etol = inBlock ? tol / blockScale : tol;
       var mirror = d.ex < 0;
       function mx(x) { return mirror ? -x : x; }
       var t = d.type;
@@ -1275,10 +1339,11 @@ var CAM = (function () {
         var els = polyEls(pts, (d.flags & 1) === 1);
         for (var e = 0; e < els.length; e++) list.push({ el: els[e], layer: d.layer });
       } else if (t === 'ELLIPSE') {
-        var ee = ellipseEls({ cx: d.x, cy: d.y, mx: d.x2, my: d.y2, ratio: d.ratio, p0: d.p0, p1: d.p1 }, tol);
+        var ee = ellipseEls({ cx: d.x, cy: d.y, mx: d.x2, my: d.y2, ratio: mirror ? -d.ratio : d.ratio, p0: d.p0, p1: d.p1 }, etol);
         for (var e2 = 0; e2 < ee.length; e2++) list.push({ el: ee[e2], layer: d.layer });
       } else if (t === 'SPLINE') {
-        var se = splineEls(d, tol);
+        if (d.ctrl.length < 2 && d.fit.length > 2) fitOnly++;
+        var se = splineEls(d, 20 * etol);
         for (var e3 = 0; e3 < se.length; e3++) list.push({ el: se[e3], layer: d.layer });
         if ((d.flags & 1) === 1 && se.length) {
           var f = se[0], l = se[se.length - 1];
@@ -1291,7 +1356,7 @@ var CAM = (function () {
       }
     }
 
-    function readEntities(list, endMarker) {
+    function readEntities(list, endMarker, inBlock) {
       while (i < P.length) {
         if (P[i][0] !== 0) { i++; continue; }
         var type = P[i][1];
@@ -1306,10 +1371,10 @@ var CAM = (function () {
           if (i < P.length && P[i][0] === 0 && P[i][1] === 'SEQEND') entity();
           if ((head.flags & (16 | 64)) !== 0) { skip('POLYLINE (mesh)'); continue; }
           head.v = pts;
-          addEntity(head, list);
+          addEntity(head, list, inBlock);
           continue;
         }
-        addEntity(entity(), list);
+        addEntity(entity(), list, inBlock);
       }
     }
 
@@ -1317,14 +1382,10 @@ var CAM = (function () {
       var c0 = P[i][0], v0 = P[i][1];
       if (c0 === 0 && v0 === 'SECTION') { i++; section = P[i] && P[i][0] === 2 ? P[i][1] : null; i++; continue; }
       if (c0 === 0 && v0 === 'ENDSEC') { section = null; i++; continue; }
-      if (section === 'HEADER' && c0 === 9 && v0 === '$INSUNITS') {
-        if (P[i + 1] && P[i + 1][0] === 70) insUnits = parseInt(P[i + 1][1], 10);
-        i += 2; continue;
-      }
       if (section === 'BLOCKS' && c0 === 0 && v0 === 'BLOCK') {
         var b = entity();
         var list = [];
-        readEntities(list, 'ENDBLK');
+        readEntities(list, 'ENDBLK', true);
         if (i < P.length && P[i][1] === 'ENDBLK') entity();
         blocks[b.name || ''] = { items: list, bx: b.x || 0, by: b.y || 0 };
         continue;
@@ -1339,32 +1400,36 @@ var CAM = (function () {
     }
     target = target || [];
 
-    // Expand block inserts (nested up to 8 deep).
-    function expand(list, tr, depth, out) {
+    // Expand block inserts (nested up to 8 deep): base point, scale, array
+    // place, rotation, insertion point, and the mirror of an extrusion of -1.
+    // What a block draws on layer 0 belongs to the layer the block is put on.
+    function expand(list, m, depth, out, layer) {
       for (var q = 0; q < list.length; q++) {
         var it = list[q];
-        if (it.insert) {
-          var d = it.insert, blk = blocks[d.name || ''];
-          if (!blk) { res.warnings.push('A block named ' + (d.name || '?') + ' is used but not defined.'); continue; }
-          if (depth >= 8) { res.warnings.push('Blocks nested too deep were skipped.'); continue; }
-          var inner = { sx: d.sx || 1, sy: d.sy || 1, rot: (d.rot || 0) * Math.PI / 180, dx: d.x || 0, dy: d.y || 0 };
-          var base = { sx: 1, sy: 1, rot: 0, dx: -blk.bx, dy: -blk.by };
-          var sub = [];
-          expand(blk.items, null, depth + 1, sub);
-          for (var s = 0; s < sub.length; s++) {
-            var el = transformEl(transformEl(sub[s].el, base), inner);
-            out.push({ el: tr ? transformEl(el, tr) : el, layer: sub[s].layer });
-          }
-        } else out.push({ el: tr ? transformEl(it.el, tr) : it.el, layer: it.layer });
+        if (!it.insert) {
+          var on = it.layer === '0' && layer !== null ? layer : it.layer;
+          var got = m ? mapEl(it.el, m, tol) : [it.el];
+          for (var g = 0; g < got.length; g++) out.push({ el: got[g], layer: on });
+          continue;
+        }
+        var d = it.insert, blk = blocks[d.name || ''];
+        if (!blk) { res.warnings.push('A block named ' + (d.name || '?') + ' is used but not defined.'); continue; }
+        if (depth >= 8) { res.warnings.push('Blocks nested too deep were skipped.'); continue; }
+        var rot = (d.rot || 0) * Math.PI / 180, cs = Math.cos(rot), sn = Math.sin(rot);
+        var place = [cs, sn, -sn, cs, d.x || 0, d.y || 0];
+        if (d.ex < 0) place = mul([-1, 0, 0, 1, 0, 0], place);
+        if (m) place = mul(m, place);
+        var sx = d.sx || 1, sy = d.sy || 1;
+        var cols = Math.max(1, Math.round(d.flags) || 1), rows = Math.max(1, Math.round(d.rows) || 1);
+        if (cols * rows > 2500) { res.warnings.push('A block array of ' + cols + ' by ' + rows + ' is too large; only one is cut.'); cols = 1; rows = 1; }
+        for (var cc = 0; cc < cols; cc++) for (var rr = 0; rr < rows; rr++) {
+          expand(blk.items, mul(place, [sx, 0, 0, sy, cc * (d.colGap || 0) - sx * blk.bx, rr * (d.rowGap || 0) - sy * blk.by]), depth + 1, out, d.layer === '0' && layer !== null ? layer : d.layer);
+        }
       }
     }
     var flat = [];
-    expand(target, null, 0, flat);
+    expand(target, null, 0, flat, null);
 
-    var scale = 1;
-    if (opts.units === 'in') scale = 25.4;
-    else if (opts.units === 'mm') scale = 1;
-    else if (insUnits !== null && UNIT_MM[insUnits]) scale = UNIT_MM[insUnits];
     res.units = insUnits !== null && UNIT_MM[insUnits] ? (insUnits === 1 ? 'in' : insUnits === 4 ? 'mm' : 'other') : null;
     res.scale = scale;
     var skipLayers = opts.skipLayers || {};
@@ -1384,6 +1449,8 @@ var CAM = (function () {
       if (!sane(el2)) { huge++; continue; }
       res.els.push(el2);
     }
+    if (paper) res.warnings.push(paper + (paper === 1 ? ' shape' : ' shapes') + ' on a paper-space layout (a sheet border or title block) will not be cut.');
+    if (fitOnly) res.warnings.push(fitOnly + (fitOnly === 1 ? ' spline holds' : ' splines hold') + ' only the points it runs through, so straight lines join them. Draw it as a polyline or arcs for an exact shape.');
     if (huge) res.warnings.push(huge + (huge === 1 ? ' piece has' : ' pieces have') + ' coordinates that are not numbers or lie more than 10 km away, and will not be cut.');
     for (var name in res.skipped) if (Object.prototype.hasOwnProperty.call(res.skipped, name)) {
       res.warnings.push(res.skipped[name] + ' ' + name + (res.skipped[name] > 1 ? ' entities were' : ' entity was') + ' not cut (only lines, arcs, circles, polylines, ellipses and splines are).');
@@ -1459,64 +1526,220 @@ var CAM = (function () {
     return b;
   }
 
-  // ---------------------------------------------------------------- chaining
-  function chain(els, tol) {
-    tol = tol || 0.02;
-    var cell = Math.max(tol * 4, 0.05);
-    var grid = {};
-    function key(x, y) { return Math.floor(x / cell) + ',' + Math.floor(y / cell); }
-    function addPt(idx, end) {
-      var e = els[idx], x = end ? e.x2 : e.x1, y = end ? e.y2 : e.y1, k = key(x, y);
-      (grid[k] = grid[k] || []).push([idx, end]);
+  // ---------------------------------------------------------------- joining
+  // An arc with moved ends: its center moves with them, so that both ends stay
+  // equally far from it. grblHAL refuses an arc where they are not (error 33).
+  function refit(e, x1, y1, x2, y2) {
+    var d = dist(x1, y1, x2, y2);
+    if (d < 1e-9) return null;
+    var mx = (x1 + x2) / 2, my = (y1 + y2) / 2, nx = -(y2 - y1) / d, ny = (x2 - x1) / d;
+    var h = (e.cx - mx) * nx + (e.cy - my) * ny;
+    var cx = mx + nx * h, cy = my + ny * h;
+    return { t: 'A', cx: cx, cy: cy, r: dist(cx, cy, x1, y1), x1: x1, y1: y1, x2: x2, y2: y2, ccw: e.ccw };
+  }
+  // Moves the start or the end of an element to a point; returns the pieces.
+  function moveEnd(e, atEnd, x, y) {
+    var gap = atEnd ? dist(e.x2, e.y2, x, y) : dist(e.x1, e.y1, x, y);
+    if (e.t === 'L' || gap < 1e-6) return [atEnd ? snapEnd(e, x, y) : snapStart(e, x, y)];
+    var sw = sweepOf(e), len = e.r * sw;
+    if (sw > Math.PI * 1.05) {
+      var a = sub(e, 0, len / 2), b = sub(e, len / 2, len);
+      return atEnd ? [a].concat(moveEnd(b, true, x, y)) : moveEnd(a, false, x, y).concat([b]);
     }
-    for (var i = 0; i < els.length; i++) { addPt(i, false); addPt(i, true); }
-    var used = [];
-    function findNear(x, y, notIdx) {
-      var gx = Math.floor(x / cell), gy = Math.floor(y / cell), best = null, bd = tol;
-      for (var dx = -1; dx <= 1; dx++) for (var dy = -1; dy <= 1; dy++) {
-        var list = grid[(gx + dx) + ',' + (gy + dy)];
-        if (!list) continue;
-        for (var q = 0; q < list.length; q++) {
-          var it = list[q];
-          if (used[it[0]] || it[0] === notIdx) continue;
-          var e = els[it[0]];
-          var d = it[1] ? dist(x, y, e.x2, e.y2) : dist(x, y, e.x1, e.y1);
-          if (d <= bd) { bd = d; best = it; }
-        }
-      }
-      return best;
+    var fit = len < gap * 4 ? null : atEnd ? refit(e, e.x1, e.y1, x, y) : refit(e, x, y, e.x2, e.y2);
+    if (fit) return [fit];
+    return [atEnd ? { t: 'L', x1: e.x1, y1: e.y1, x2: x, y2: y } : { t: 'L', x1: x, y1: y, x2: e.x2, y2: e.y2 }];
+  }
+  // Closes the tiny gaps between the pieces of a path. A line is moved rather
+  // than an arc, because an arc can only follow by changing its shape.
+  function closeJoints(path, closed) {
+    var out = [path[0]], q;
+    for (var i = 1; i < path.length; i++) {
+      var p = out[out.length - 1], e = path[i];
+      if (e.t === 'A' && p.t === 'L') { out[out.length - 1] = snapEnd(p, e.x1, e.y1); out.push(e); continue; }
+      var m = moveEnd(e, false, p.x2, p.y2);
+      for (q = 0; q < m.length; q++) out.push(m[q]);
     }
-    var out = [];
-    for (var s = 0; s < els.length; s++) {
-      if (used[s]) continue;
-      used[s] = true;
-      var path = [els[s]];
-      // Grow forwards, then backwards.
-      for (var dir = 0; dir < 2; dir++) {
-        for (;;) {
-          var end = dir === 0 ? path[path.length - 1] : path[0];
-          var x = dir === 0 ? end.x2 : end.x1, y = dir === 0 ? end.y2 : end.y1;
-          var first = dir === 0 ? path[0] : path[path.length - 1];
-          if (path.length > 1 && dist(x, y, dir === 0 ? first.x1 : first.x2, dir === 0 ? first.y1 : first.y2) <= tol) break;
-          var nb = findNear(x, y, -1);
-          if (!nb) break;
-          used[nb[0]] = true;
-          var e = els[nb[0]];
-          if (dir === 0) path.push(nb[1] ? reverseEl(e) : e);
-          else path.unshift(nb[1] ? e : reverseEl(e));
-        }
-      }
-      var f = path[0], l = path[path.length - 1];
-      var closed = dist(f.x1, f.y1, l.x2, l.y2) <= tol && (path.length > 1 || (path[0].t === 'A' && sweepOf(path[0]) > Math.PI));
-      // Snap the joints together so the path has no tiny gaps.
-      for (var j = 1; j < path.length; j++) { path[j] = snapStart(path[j], path[j - 1].x2, path[j - 1].y2); }
-      if (closed) path[path.length - 1] = snapEnd(path[path.length - 1], path[0].x1, path[0].y1);
-      out.push({ els: path, closed: closed });
+    if (closed) {
+      var f = out[0], l = out[out.length - 1];
+      if (f.t === 'L' && l.t === 'A') out[0] = snapStart(f, l.x2, l.y2);
+      else { out.pop(); var t = moveEnd(l, true, f.x1, f.y1); for (q = 0; q < t.length; q++) out.push(t[q]); }
     }
-    return out;
+    var keep = [];
+    for (i = 0; i < out.length; i++) if (lenOf(out[i]) > 1e-9) keep.push(out[i]);
+    return keep;
   }
   function snapStart(e, x, y) { var c = copy(e); c.x1 = x; c.y1 = y; return c; }
   function snapEnd(e, x, y) { var c = copy(e); c.x2 = x; c.y2 = y; return c; }
+
+  // ---------------------------------------------------------------- chaining
+  // Points in a grid, for finding what lies near a place.
+  function pointGrid(cell) {
+    var g = {};
+    return {
+      add: function (x, y, v) { var k = Math.floor(x / cell) + ',' + Math.floor(y / cell); (g[k] = g[k] || []).push(v); },
+      each: function (x, y, fn) {
+        var gx = Math.floor(x / cell), gy = Math.floor(y / cell);
+        for (var dx = -1; dx <= 1; dx++) for (var dy = -1; dy <= 1; dy++) {
+          var l = g[(gx + dx) + ',' + (gy + dy)];
+          if (l) for (var q = 0; q < l.length; q++) fn(l[q]);
+        }
+      }
+    };
+  }
+
+  // Splits a drawing into what is drawn once and the second copies of it.
+  function dedupe(els) {
+    var grid = pointGrid(0.05), kept = [], extra = [], copies = 0;
+    for (var i = 0; i < els.length; i++) {
+      var e = els[i], l = lenOf(e), t = Math.min(0.01, l * 0.2), mid = pointAt(e, l / 2), twin = null;
+      grid.each(mid[0], mid[1], function (o) {
+        var b = o.e;
+        if (twin || b.t !== e.t || Math.abs(o.l - l) > 2 * t || dist(o.mid[0], o.mid[1], mid[0], mid[1]) > t) return;
+        if ((dist(e.x1, e.y1, b.x1, b.y1) <= t && dist(e.x2, e.y2, b.x2, b.y2) <= t) || (dist(e.x1, e.y1, b.x2, b.y2) <= t && dist(e.x2, e.y2, b.x1, b.y1) <= t)) twin = o;
+      });
+      if (!twin) { twin = { e: e, l: l, mid: mid, second: false }; grid.add(mid[0], mid[1], twin); kept.push(e); }
+      else { copies++; if (!twin.second) { twin.second = true; extra.push(e); } }
+    }
+    return { kept: kept, extra: extra, copies: copies };
+  }
+
+  // Joins elements end to end into paths. Ends that meet exactly are joined
+  // before ends that only lie within tol, so lines shorter than tol still
+  // follow each other. Where more than two lines meet, the smallest closed
+  // shape is taken: two parts that touch stay two parts.
+  var MEET = 1e-3;
+  function chain(els, tol) {
+    tol = tol || 0.02;
+    var grid = pointGrid(Math.max(tol * 4, 0.05)), used = [];
+    for (var i = 0; i < els.length; i++) { grid.add(els[i].x1, els[i].y1, [i, false]); grid.add(els[i].x2, els[i].y2, [i, true]); }
+    function ends(x, y, within, seen) {
+      var out = [];
+      grid.each(x, y, function (it) {
+        if (used[it[0]] || (seen && seen[it[0]])) return;
+        var e = els[it[0]], d = it[1] ? dist(x, y, e.x2, e.y2) : dist(x, y, e.x1, e.y1);
+        if (d <= within) out.push({ i: it[0], rev: it[1], d: d });
+      });
+      return out;
+    }
+    // The direction an element leaves its start in, seen a little way along,
+    // so two arcs that leave the same way can be told apart.
+    function heading(e) { var p = pointAt(e, Math.min(lenOf(e) / 2, 0.5)); return Math.atan2(p[1] - e.y1, p[0] - e.x1); }
+    // Follows the lines from one element. rule: 1 turns left as much as it
+    // can where lines meet, -1 right, 0 goes as straight as it can.
+    function walk(s, rev, rule, skip) {
+      var path = [rev ? reverseEl(els[s]) : els[s]], ids = [s], seen = {}, forked = false, from = 0;
+      for (var k in skip) if (Object.prototype.hasOwnProperty.call(skip, k)) seen[k] = true;
+      seen[s] = true;
+      for (;;) {
+        var end = path[path.length - 1], x = end.x2, y = end.y2;
+        var many = path.length > 1 || (end.t === 'A' && sweepOf(end) > Math.PI);
+        if (many && dist(x, y, path[0].x1, path[0].y1) <= MEET) return { path: path, ids: ids, closed: true, forked: forked };
+        var next = ends(x, y, MEET, seen);
+        var meet = next.length > 0;
+        if (!meet || next.length > 1) {
+          // Back at a place this path has been: the loop in it is a shape.
+          for (from = 1; from < path.length; from++) if (dist(x, y, path[from].x1, path[from].y1) <= (meet ? MEET : tol)) return { path: path.slice(from), ids: ids.slice(from), closed: true, forked: true };
+        }
+        if (!meet) {
+          if (many && dist(x, y, path[0].x1, path[0].y1) <= tol) return { path: path, ids: ids, closed: true, forked: forked };
+          next = ends(x, y, tol, seen).sort(function (a, b) { return a.d - b.d; });
+          next = next.filter(function (n) { return n.d <= next[0].d + MEET; });
+        }
+        if (!next.length) return { path: path, ids: ids, closed: false, forked: forked };
+        var pick = null;
+        if (next.length === 1) pick = next[0];
+        else {
+          forked = true;
+          var back = heading(reverseEl(end)), best = Infinity;
+          for (var q = 0; q < next.length; q++) {
+            var e = els[next[q].i];
+            // 0: straight back; growing to a full turn clockwise from it.
+            var a = normAng(back - heading(next[q].rev ? reverseEl(e) : e));
+            if (a < 1e-6 || a > TAU - 1e-6) a = 0;
+            var cost = a === 0 ? 1e6 : rule > 0 ? a : rule < 0 ? TAU - a : Math.abs(a - Math.PI);
+            if (cost < best) { best = cost; pick = next[q]; }
+          }
+        }
+        seen[pick.i] = true;
+        ids.push(pick.i);
+        path.push(pick.rev ? reverseEl(els[pick.i]) : els[pick.i]);
+      }
+    }
+    function loopFrom(s, rev) {
+      var w = walk(s, rev, 0, null);
+      if (!w.forked) return w;
+      var l = walk(s, rev, 1, null), r = walk(s, rev, -1, null);
+      var al = l.closed ? Math.abs(polyArea(flatten(l.path, 0.05))) : 0, ar = r.closed ? Math.abs(polyArea(flatten(r.path, 0.05))) : 0;
+      if (al > 1e-6 && (ar <= 1e-6 || al <= ar)) return l;
+      if (ar > 1e-6) return r;
+      return { path: w.path, ids: w.ids, closed: false, forked: true, open: true };
+    }
+    var out = [];
+    function take(path, ids, closed) {
+      for (var q = 0; q < ids.length; q++) used[ids[q]] = true;
+      out.push({ els: closeJoints(path, closed), closed: closed });
+    }
+    for (var s = 0; s < els.length; s++) {
+      while (!used[s]) {
+        var w = loopFrom(s, false);
+        if (w.closed) { take(w.path, w.ids, true); continue; }
+        var b = loopFrom(s, true);
+        if (b.closed) { take(b.path, b.ids, true); continue; }
+        // Open both ways: one path through this element.
+        var f = walk(s, false, 0, null);
+        if (f.closed) { f.path = [els[s]]; f.ids = [s]; }
+        var done = {};
+        for (var d = 0; d < f.ids.length; d++) done[f.ids[d]] = true;
+        var g = walk(s, true, 0, done);
+        var head = [], hid = [];
+        if (!g.closed) for (var z = g.path.length - 1; z > 0; z--) { head.push(reverseEl(g.path[z])); hid.push(g.ids[z]); }
+        take(head.concat(f.path), hid.concat(f.ids), false);
+      }
+    }
+    return out;
+  }
+
+  // The paths of a drawing, without lines that are drawn twice. An edge that
+  // two touching parts both have is kept twice when both need it to close.
+  function shapes(els, tol, warn) {
+    var dd = dedupe(els), all = dd.kept.concat(dd.extra), n = dd.kept.length;
+    var out = [], saved = 0;
+    if (!dd.extra.length) out = chain(dd.kept, tol);
+    else {
+      var root = [], i;
+      for (i = 0; i < all.length; i++) root[i] = i;
+      var find = function (a) { while (root[a] !== a) { root[a] = root[root[a]]; a = root[a]; } return a; };
+      var grid = pointGrid(Math.max(tol * 4, 0.05));
+      var tie = function (x, y, me) {
+        grid.each(x, y, function (o) { if (dist(x, y, o.x, o.y) <= tol) root[find(me)] = find(o.i); });
+        grid.add(x, y, { x: x, y: y, i: me });
+      };
+      for (i = 0; i < all.length; i++) { tie(all[i].x1, all[i].y1, i); tie(all[i].x2, all[i].y2, i); }
+      var groups = {}, names = [];
+      for (i = 0; i < all.length; i++) { var k = find(i); if (!groups[k]) { groups[k] = { once: [], twice: [] }; names.push(k); } groups[k][i < n ? 'once' : 'twice'].push(all[i]); }
+      var whole = function (list) { for (var q = 0; q < list.length; q++) if (!list[q].closed || Math.abs(polyArea(flatten(list[q].els, 0.05))) < 1e-6) return false; return true; };
+      for (i = 0; i < names.length; i++) {
+        var gr = groups[names[i]], c = chain(gr.once, tol);
+        if (gr.twice.length && !whole(c)) { var c2 = chain(gr.once.concat(gr.twice), tol); if (whole(c2)) { c = c2; saved += gr.twice.length; } }
+        for (var j = 0; j < c.length; j++) out.push(c[j]);
+      }
+    }
+    var gone = dd.copies - saved;
+    if (gone) warn(gone + (gone === 1 ? ' line or arc is' : ' lines or arcs are') + ' drawn twice in the same place and will be cut once.');
+    // Places where more than two lines meet.
+    var pts = pointGrid(0.05), meets = 0, where = null;
+    var mark = function (x, y) {
+      var hit = null;
+      pts.each(x, y, function (o) { if (!hit && dist(x, y, o.x, o.y) <= MEET) hit = o; });
+      if (!hit) { hit = { x: x, y: y, n: 0 }; pts.add(x, y, hit); }
+      if (++hit.n === 3) { meets++; if (!where) where = hit; }
+    };
+    for (var m = 0; m < n; m++) { mark(dd.kept[m].x1, dd.kept[m].y1); mark(dd.kept[m].x2, dd.kept[m].y2); }
+    if (meets) warn('More than two lines meet at ' + meets + (meets === 1 ? ' point' : ' points') + ' (the first at X' + r2(where.x) + ' Y' + r2(where.y) + ' in the drawing). Shapes that touch cannot all be cut to size: check the preview, or move them apart.');
+    return out;
+  }
+  function r2(v) { return Math.round(v * 100) / 100; }
   function copy(e) { var o = {}; for (var k in e) if (Object.prototype.hasOwnProperty.call(e, k)) o[k] = e[k]; return o; }
 
   // ---------------------------------------------------------------- offset
@@ -1576,7 +1799,10 @@ var CAM = (function () {
     for (var q = 0; q < n; q++) {
       var a = off[q], b = off[(q + 1) % n], s = src[q];
       var ax = ends[q][0], ay = ends[q][1], bx = starts[(q + 1) % n][0], by = starts[(q + 1) % n][1];
-      if (dist(ax, ay, bx, by) < 1e-6) continue;
+      // Below a micron there is no corner, only rounding in the drawing. An
+      // arc put there would be written with its end equal to its start: a full
+      // circle to the controller.
+      if (dist(ax, ay, bx, by) < MEET) continue;
       var vx = s.x2, vy = s.y2;
       var turn = cross(tangent(s, true), tangent(src[(q + 1) % n], false));
       if (turn * k < 0) {
@@ -1602,9 +1828,7 @@ var CAM = (function () {
     }
     if (flipped) warn('A detail smaller than the kerf could not be offset cleanly. Check the preview.');
     // Make the joints exact.
-    for (var z = 1; z < out.length; z++) out[z] = snapStart(out[z], out[z - 1].x2, out[z - 1].y2);
-    if (out.length) out[out.length - 1] = snapEnd(out[out.length - 1], out[0].x1, out[0].y1);
-    return out;
+    return out.length ? closeJoints(out, true) : out;
   }
 
   // ---------------------------------------------------------------- helpers on paths
@@ -1651,6 +1875,56 @@ var CAM = (function () {
     return best;
   }
 
+  // ---------------------------------------------------------------- room
+  function segDist(px, py, ax, ay, bx, by) {
+    var dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy;
+    var t = l > 0 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l)) : 0;
+    return dist(px, py, ax + dx * t, ay + dy * t);
+  }
+  function segSeg(a, b, c, d) {
+    var d1 = cross([b[0] - a[0], b[1] - a[1]], [c[0] - a[0], c[1] - a[1]]), d2 = cross([b[0] - a[0], b[1] - a[1]], [d[0] - a[0], d[1] - a[1]]);
+    var d3 = cross([d[0] - c[0], d[1] - c[1]], [a[0] - c[0], a[1] - c[1]]), d4 = cross([d[0] - c[0], d[1] - c[1]], [b[0] - c[0], b[1] - c[1]]);
+    if (((d1 > 0) !== (d2 > 0)) && ((d3 > 0) !== (d4 > 0))) return 0;
+    return Math.min(segDist(a[0], a[1], c[0], c[1], d[0], d[1]), segDist(b[0], b[1], c[0], c[1], d[0], d[1]), segDist(c[0], c[1], a[0], a[1], b[0], b[1]), segDist(d[0], d[1], a[0], a[1], b[0], b[1]));
+  }
+  // The outlines of the drawing, in a grid. near() tells whether a line comes
+  // closer than a limit to any of them, also to those of the copies around it.
+  function outlines(list, reach, shifts) {
+    var cell = Math.max(5, reach), grid = {};
+    function along(a, b, fn) {
+      var n = Math.max(1, Math.ceil(dist(a[0], a[1], b[0], b[1]) / (cell / 2))), last = null;
+      for (var i = 0; i <= n; i++) {
+        var gx = Math.floor((a[0] + (b[0] - a[0]) * i / n) / cell), gy = Math.floor((a[1] + (b[1] - a[1]) * i / n) / cell), k = gx + ',' + gy;
+        if (k !== last && fn(gx, gy, k)) return true;
+        last = k;
+      }
+      return false;
+    }
+    for (var q = 0; q < list.length; q++) for (var p = 0; p + 1 < list[q].poly.length; p++) (function (s) {
+      along(s.a, s.b, function (gx, gy, k) { (grid[k] = grid[k] || []).push(s); });
+    })(boxed(list[q].poly[p], list[q].poly[p + 1], list[q]));
+    function boxed(a, b, of) { return { a: a, b: b, of: of, x0: Math.min(a[0], b[0]), x1: Math.max(a[0], b[0]), y0: Math.min(a[1], b[1]), y1: Math.max(a[1], b[1]) }; }
+    // other: leave out this contour itself (its copies still count).
+    return function near(pts, limit, other) {
+      for (var h = 0; h < shifts.length; h++) {
+        var sx = shifts[h][0], sy = shifts[h][1], home = !sx && !sy;
+        for (var i = 0; i < pts.length; i++) {
+          if (i + 1 >= pts.length && pts.length > 1) break;
+          var e = pts[i + 1] || pts[i], a = [pts[i][0] - sx, pts[i][1] - sy], b = [e[0] - sx, e[1] - sy];
+          var x0 = Math.min(a[0], b[0]) - limit, x1 = Math.max(a[0], b[0]) + limit, y0 = Math.min(a[1], b[1]) - limit, y1 = Math.max(a[1], b[1]) + limit;
+          if (along(a, b, function (gx, gy) {
+            for (var dx = -1; dx <= 1; dx++) for (var dy = -1; dy <= 1; dy++) {
+              var l = grid[(gx + dx) + ',' + (gy + dy)];
+              if (l) for (var z = 0; z < l.length; z++) { var o = l[z]; if (o.x1 >= x0 && o.x0 <= x1 && o.y1 >= y0 && o.y0 <= y1 && !(home && other && o.of === other) && segSeg(a, b, o.a, o.b) < limit) return true; }
+            }
+            return false;
+          })) return true;
+        }
+      }
+      return false;
+    };
+  }
+
   // ---------------------------------------------------------------- plan
   // Builds the cut list: contours, kerf, leads, order.
   // o: { tol, kerf, leadIn, leadType ('line'|'arc'|'none'), leadOut, overcut,
@@ -1661,7 +1935,7 @@ var CAM = (function () {
     var warnSeen = {};
     function warn(m) { if (!warnSeen[m]) { warnSeen[m] = true; warnings.push(m); } }
     var tol = o.joinTol || 0.05;
-    var chains = chain(els, tol);
+    var chains = shapes(els, tol, warn);
     var contours = [];
     var openCount = 0;
     for (var i = 0; i < chains.length; i++) {
@@ -1727,7 +2001,7 @@ var CAM = (function () {
         var cu = cuts[u];
         var moved = [];
         for (var m = 0; m < cu.src.length; m++) moved.push(transformEl(cu.src[m], tr));
-        byContour.push({ els: moved, closed: cu.closed, hole: cu.hole, contour: cu.contour, parent: cu.parent, box: { x0: cu.box.x0 + tr.dx, y0: cu.box.y0 + tr.dy, x1: cu.box.x1 + tr.dx, y1: cu.box.y1 + tr.dy } });
+        byContour.push({ at: u, dx: tr.dx, dy: tr.dy, els: moved, closed: cu.closed, hole: cu.hole, contour: cu.contour, parent: cu.parent, box: { x0: cu.box.x0 + tr.dx, y0: cu.box.y0 + tr.dy, x1: cu.box.x1 + tr.dx, y1: cu.box.y1 + tr.dy } });
       }
       // Group holes under their outer contour.
       var outers = [], loose = [];
@@ -1788,55 +2062,113 @@ var CAM = (function () {
       if (list.length) { var lb = list[list.length - 1].box; pos = center(lb); }
     }
 
-    // Kerf, start point and leads for each contour.
+    // Kerf, start point and leads for each contour. They are worked out once,
+    // with the copies around it in the way, and then placed for every copy.
+    var reach = Math.max(1, (o.leadIn === undefined ? 2 : o.leadIn), (o.leadOut || 0)) * 2 + k * 4;
+    var rx = nx > 1 ? Math.min(3, Math.ceil(reach / Math.max(0.1, width + gx))) : 0, ry = ny > 1 ? Math.min(3, Math.ceil(reach / Math.max(0.1, height + gy))) : 0;
+    var shifts = [];
+    for (var ax = -rx; ax <= rx; ax++) for (var ay = -ry; ay <= ry; ay++) shifts.push([ax * (width + gx), ay * (height + gy)]);
+    shifts.sort(function (p, q) { return (Math.abs(p[0]) + Math.abs(p[1])) - (Math.abs(q[0]) + Math.abs(q[1])); });
+    var near = outlines(closed, reach, shifts);
+    var tight = { pierced: 0, close: 0, out: 0 };
+    var ready = [];
     var out = [];
     for (var li = 0; li < list.length; li++) {
       var ci = list[li];
-      out.push(prepare(ci, k, o, warn));
+      if (!ready[ci.at]) ready[ci.at] = prepare(cuts[ci.at], k, o, warn, near, tight);
+      out.push(shifted(ready[ci.at], ci.dx, ci.dy));
     }
+    if (tight.close) warn(tight.close + (tight.close === 1 ? ' outline touches or crosses another one, or lies' : ' outlines touch or cross another one, or lie') + ' closer to it than the kerf, so one cut goes into the other part. Move the parts apart.');
+    if (tight.pierced) warn(tight.pierced + (tight.pierced === 1 ? ' outline has' : ' outlines have') + ' no room for a lead-in beside the other parts and ' + (tight.pierced === 1 ? 'is' : 'are') + ' pierced on the line. Leave a larger gap, or use a shorter lead-in.');
+    if (tight.out) warn('Lead-outs without room beside another part were left out.');
     return { cuts: out, warnings: warnings, box: { x0: all.x0 + shiftX, y0: all.y0 + shiftY, x1: all.x0 + shiftX + width * nx + gx * (nx - 1), y1: all.y0 + shiftY + height * ny + gy * (ny - 1) } };
   }
 
-  function prepare(ci, k, o, warn) {
-    if (!ci.closed) {
-      return { path: ci.els, lead: [], out: [], hole: false, closed: false, pierce: [ci.els[0].x1, ci.els[0].y1] };
+  // A prepared cut, moved to its copy.
+  function shifted(c, dx, dy) {
+    if (!dx && !dy) return c;
+    var tr = { sx: 1, sy: 1, rot: 0, dx: dx, dy: dy };
+    function all(l) { var r = []; for (var i = 0; i < l.length; i++) r.push(transformEl(l[i], tr)); return r; }
+    var out = copy(c);
+    out.path = all(c.path); out.lead = all(c.lead); out.out = all(c.out);
+    out.pierce = [c.pierce[0] + dx, c.pierce[1] + dy];
+    return out;
+  }
+
+  function prepare(cut0, k, o, warn, near, tight) {
+    if (!cut0.closed) {
+      return { path: cut0.src, lead: [], out: [], hole: false, closed: false, pierce: [cut0.src[0].x1, cut0.src[0].y1] };
     }
-    var path = offsetContour(ci.els, k, warn);
-    path = rotateTo(path, startLength(path));
-    if (!path.length) return { path: [], lead: [], out: [], hole: ci.hole, closed: true, pierce: [0, 0], length: 0 };
-    var s = [path[0].x1, path[0].y1];
-    var t = tangent(path[0], false);
-    var n = [-t[1], t[0]]; // left: the scrap side
-    var leadLen = o.leadIn === undefined ? 2 : o.leadIn;
+    var base = offsetContour(cut0.src, k, warn);
+    var L = pathLength(base);
+    if (!base.length || !(L > 0)) return { path: [], lead: [], out: [], hole: cut0.hole, closed: true, pierce: [0, 0], length: 0 };
     var type = o.leadType || 'line';
-    if (type === 'none') leadLen = 0;
-    if (ci.hole && leadLen > 0) {
-      // Keep the lead inside the hole: at most 40 % of the way across.
-      var room = rayHit(s[0] + n[0] * 1e-4, s[1] + n[1] * 1e-4, n[0], n[1], flatten(path, 0.02));
-      if (isFinite(room)) {
-        var max = room * 0.4;
-        if (type === 'arc') max = room * 0.25;
-        if (leadLen > max) {
-          if (max < 0.2) { leadLen = 0; warn('A hole is too small for a lead-in; it is pierced on the line.'); }
-          else { leadLen = max; warn('Lead-ins of small holes were shortened to fit.'); }
+    var wish = type === 'none' ? 0 : o.leadIn === undefined ? 2 : o.leadIn;
+    var ring = flatten(base, 0.02);
+    // The cut is kerf wide, so its middle stays half a kerf from every
+    // outline. A line without kerf may touch its own outline where it joins the cut.
+    var thin = k <= 0.04;
+    if (near(ring, thin ? 1e-9 : Math.max(k - 0.05, k / 2), cut0.contour)) tight.close++;
+    function free(els, joinsAtEnd) {
+      var pts = flatten(els, 0.02);
+      if (!thin) return !near(pts, k - 0.03, null);
+      // All of it against the others, and its far part against its own outline.
+      var l = pathLength(els);
+      return !near(pts, 0.002, cut0.contour) && !near(flatten(slice(els, joinsAtEnd ? 0 : l * 0.4, joinsAtEnd ? l * 0.6 : l), 0.02), 0.002, null);
+    }
+    // The lead-in at a place on the path, or null when it does not fit there.
+    function leadAt(path, share) {
+      var s = [path[0].x1, path[0].y1], t = tangent(path[0], false), n = [-t[1], t[0]]; // left: the scrap side
+      var len = wish, short = false;
+      if (cut0.hole) {
+        // Keep the lead inside the hole: at most 40 % of the way across.
+        var room = rayHit(s[0] + n[0] * 1e-4, s[1] + n[1] * 1e-4, n[0], n[1], ring);
+        var max = room * (type === 'arc' ? 0.25 : 0.4);
+        if (isFinite(room) && len > max) { if (max < 0.2) return { els: [], small: true }; len = max; short = true; }
+      }
+      len *= share;
+      if (len < 0.2) return null;
+      var els;
+      if (type === 'arc') {
+        var c = [s[0] + n[0] * len, s[1] + n[1] * len];
+        // Around c to s, arriving along the cut (counter-clockwise).
+        els = [{ t: 'A', cx: c[0], cy: c[1], r: len, x1: c[0] - t[0] * len, y1: c[1] - t[1] * len, x2: s[0], y2: s[1], ccw: true }];
+      } else els = [{ t: 'L', x1: s[0] + n[0] * len, y1: s[1] + n[1] * len, x2: s[0], y2: s[1] }];
+      // The hole the pierce makes is wider than the cut: a whole kerf from any
+      // other outline, and as far from its own as the lead-in allows (in a
+      // small hole the curve of the edge comes nearer than the lead is long).
+      var spot = [[els[0].x1, els[0].y1]];
+      if (!thin && (near(spot, Math.min(2 * k, k + len) - 0.03, cut0.contour) || near(spot, k + Math.min(len, k) / 2 - 0.03, null))) return null;
+      if (!free(els, true)) return null;
+      return { els: els, short: short };
+    }
+    var at = startLength(base), path = rotateTo(base, at), lead = [];
+    if (wish > 0) {
+      var got = leadAt(path, 1);
+      if (!got) {
+        // Something is in the way: start somewhere else on the outline (the
+        // middle of another straight side first), or use a shorter lead-in.
+        var places = [], acc = 0, i;
+        for (i = 0; i < base.length; i++) { var bl = lenOf(base[i]); if (base[i].t === 'L' && bl > 1) places.push({ at: acc + bl / 2, l: bl }); acc += bl; }
+        places.sort(function (p, q) { return q.l - p.l; });
+        places = places.slice(0, 24);
+        for (i = 0; i < 40; i++) places.push({ at: L * (i + 0.5) / 40, l: 0 });
+        var shares = [1, 0.7, 0.45, 0.25];
+        for (var sh = 0; sh < shares.length && !got; sh++) for (i = 0; i < places.length && !got; i++) {
+          var turned = rotateTo(base, places[i].at);
+          got = leadAt(turned, shares[sh]);
+          if (got && got.small) got = null;
+          if (got) path = turned;
         }
       }
-    }
-    var lead = [];
-    if (leadLen > 0) {
-      if (type === 'arc') {
-        var R = leadLen;
-        var c = [s[0] + n[0] * R, s[1] + n[1] * R];
-        var p0 = [c[0] - t[0] * R, c[1] - t[1] * R];
-        // From p0 around c to s, arriving along the cut (counter-clockwise).
-        lead = [{ t: 'A', cx: c[0], cy: c[1], r: R, x1: p0[0], y1: p0[1], x2: s[0], y2: s[1], ccw: true }];
-      } else {
-        lead = [{ t: 'L', x1: s[0] + n[0] * leadLen, y1: s[1] + n[1] * leadLen, x2: s[0], y2: s[1] }];
-      }
+      if (got) {
+        lead = got.els;
+        if (got.small) warn('A hole is too small for a lead-in; it is pierced on the line.');
+        else if (got.short) warn('Lead-ins of small holes were shortened to fit.');
+      } else tight.pierced++;
     }
     // Overcut past the start, or stop short of it (a holding tab).
     var oc = o.overcut || 0;
-    var L = pathLength(path);
     var cut = path;
     var tail = [];
     if (oc > 0) tail = slice(path, 0, Math.min(oc, L * 0.5));
@@ -1847,12 +2179,16 @@ var CAM = (function () {
     if (lo > 0 && full.length) {
       var last = full[full.length - 1];
       var te = tangent(last, true), ne = [-te[1], te[0]];
-      var room2 = ci.hole ? rayHit(last.x2 + ne[0] * 1e-4, last.y2 + ne[1] * 1e-4, ne[0], ne[1], flatten(path, 0.02)) : Infinity;
+      var room2 = cut0.hole ? rayHit(last.x2 + ne[0] * 1e-4, last.y2 + ne[1] * 1e-4, ne[0], ne[1], ring) : Infinity;
       var len2 = Math.min(lo, isFinite(room2) ? room2 * 0.4 : lo);
-      if (len2 > 0.05) outLead.push({ t: 'L', x1: last.x2, y1: last.y2, x2: last.x2 + ne[0] * len2, y2: last.y2 + ne[1] * len2 });
+      for (var tr = 0; tr < 3 && len2 > 0.05 && !outLead.length; tr++, len2 /= 2) {
+        var lead2 = [{ t: 'L', x1: last.x2, y1: last.y2, x2: last.x2 + ne[0] * len2, y2: last.y2 + ne[1] * len2 }];
+        if (free(lead2, false)) outLead = lead2;
+      }
+      if (!outLead.length && len2 > 0.05 / 8) tight.out++;
     }
-    var start = lead.length ? [lead[0].x1, lead[0].y1] : s;
-    return { path: full, lead: lead, out: outLead, hole: ci.hole, closed: true, pierce: start, length: L, size: Math.min(ci.box.x1 - ci.box.x0, ci.box.y1 - ci.box.y0) };
+    var start = lead.length ? [lead[0].x1, lead[0].y1] : [path[0].x1, path[0].y1];
+    return { path: full, lead: lead, out: outLead, hole: cut0.hole, closed: true, pierce: start, length: L, size: Math.min(cut0.box.x1 - cut0.box.x0, cut0.box.y1 - cut0.box.y0) };
   }
 
   // ---------------------------------------------------------------- G-code
@@ -1876,20 +2212,42 @@ var CAM = (function () {
     return out;
   }
 
+  // Writes the moves. x and y are the place as it was written, rounded to four
+  // decimals, because that is where the controller is. An arc goes out only
+  // when its written numbers still make that arc:
+  // - one that is as good as straight (0.0005 mm) goes out as a line. With its
+  //   end rounded onto its start, the controller would cut a full circle;
+  // - one of more than three quarters of a circle goes out in two halves;
+  // - one whose ends are not equally far from its center (error 33) is fitted
+  //   again, or goes out as short lines.
   function emitter(lines) {
     var cur = { x: null, y: null, f: null, s: null };
     function xy(x, y) { return ' X' + f4(x) + ' Y' + f4(y); }
+    function put(w, x, y, f, s) {
+      if (f !== cur.f) { w += ' F' + f4(f); cur.f = f; }
+      if (s !== cur.s) { w += ' S' + f4(s); cur.s = s; }
+      lines.push(w);
+      cur.x = x; cur.y = y;
+    }
+    function line(x, y, f, s) { x = r4(x); y = r4(y); if (x !== cur.x || y !== cur.y) put('G1' + xy(x, y), x, y, f, s); }
+    function uneven(i, j, x, y) { return Math.abs(Math.sqrt(i * i + j * j) - dist(cur.x + i, cur.y + j, x, y)) > 0.003; }
+    function move(e, f, s) {
+      if (cur.x === null) { cur.x = r4(e.x1); cur.y = r4(e.y1); }
+      if (e.t === 'L') { line(e.x2, e.y2, f, s); return; }
+      var sw = sweepOf(e);
+      if (e.r * (1 - Math.cos(Math.min(sw, Math.PI) / 2)) < 0.0005) { line(e.x2, e.y2, f, s); return; }
+      if (sw > Math.PI * 1.5) { move(sub(e, 0, e.r * sw / 2), f, s); move(sub(e, e.r * sw / 2, e.r * sw), f, s); return; }
+      var x = r4(e.x2), y = r4(e.y2), i = r4(e.cx - cur.x), j = r4(e.cy - cur.y);
+      if (uneven(i, j, x, y)) {
+        var fit = refit(e, cur.x, cur.y, x, y);
+        if (fit) { i = r4(fit.cx - cur.x); j = r4(fit.cy - cur.y); }
+        if (!fit || uneven(i, j, x, y)) { var pts = flatten([e], 0.01); for (var q = 1; q < pts.length; q++) line(pts[q][0], pts[q][1], f, s); return; }
+      }
+      put((e.ccw ? 'G3' : 'G2') + xy(x, y) + ' I' + f4(i) + ' J' + f4(j), x, y, f, s);
+    }
     return {
-      move: function (e, f, s) {
-        var w = '';
-        if (e.t === 'L') w = 'G1' + xy(e.x2, e.y2);
-        else w = (e.ccw ? 'G3' : 'G2') + xy(e.x2, e.y2) + ' I' + f4(e.cx - e.x1) + ' J' + f4(e.cy - e.y1);
-        if (f !== cur.f) { w += ' F' + f4(f); cur.f = f; }
-        if (s !== cur.s) { w += ' S' + f4(s); cur.s = s; }
-        lines.push(w);
-        cur.x = e.x2; cur.y = e.y2;
-      },
-      rapid: function (x, y) { lines.push('G0' + xy(x, y)); cur.x = x; cur.y = y; },
+      move: move,
+      rapid: function (x, y) { lines.push('G0' + xy(x, y)); cur.x = r4(x); cur.y = r4(y); },
       setS: function (s) { cur.s = s; },
       reset: function () { cur.f = null; cur.s = null; },
       cur: cur
@@ -2184,6 +2542,15 @@ var CAM = (function () {
     }).then(function (r) {
       if (!r.ok) return r.text().then(function (t) { throw new Error(t || ('ncSender answered ' + r.status)); });
       return r.json().catch(function () { return {}; });
+    }).then(function (j) {
+      // ncSender also answers 200 when the controller refused the command, or
+      // when it held the command back itself.
+      var st = j && j.status;
+      if (st === 'error' || st === 'flushed' || st === 'skipped') {
+        var why = j.reason || j.message || (j.error && j.error.message) || j.error;
+        throw new Error((st === 'error' ? 'the controller refused ' : 'ncSender did not send ') + command + (typeof why === 'string' && why ? ' (' + why + ')' : ''));
+      }
+      return j;
     });
   }
 
@@ -2603,7 +2970,7 @@ var CAM = (function () {
   function readiness() {
     var m = activeMaterial();
     var laser = tool() === 'laser';
-    return PC.readiness({ tool: tool(), machine: mach(), firmware: S.fw, report: S.report, material: m, materialName: materialLabel(m), consumablesDue: dueList(), focusError: laser && m && S.cfg ? PC.focusLine(S.cfg.laser.autofocus, m.focus).error : null });
+    return PC.readiness({ tool: tool(), machine: mach(), firmware: S.fw, report: S.report, material: m, materialName: materialLabel(m), consumablesDue: dueList(), focusError: laser && m && S.cfg ? PC.sameOutput(S.cfg.laser) || PC.focusLine(S.cfg.laser.autofocus, m.focus).error : null });
   }
 
   function renderReady() {
@@ -2837,7 +3204,7 @@ var CAM = (function () {
       var act = PC.canAct(mach());
       if (!act.ok) { msg('pc-cut-msg', esc(act.reason) + ' Nothing was sent.', 'bad'); return; }
       busy(true);
-      ask('materialLine', { materialId: m.id }).then(function (j) {
+      ask('materialLine', { materialId: m.id, material: m }).then(function (j) {
         if (!j.ok) throw new Error(j.error);
         var failed = null;
         watchLines(function (l) { if (/^error:/i.test(l) && !failed) failed = l; }, 2500);
@@ -2866,11 +3233,12 @@ var CAM = (function () {
       '<li><span class="pc-dot"></span><span>Power ' + fmt(lm.power, 1) + '%' + (sVal !== null ? ' (S' + fmt(sVal, 1) + ')' : '') + ' at ' + fmt(lm.speed, 0) + ' mm/min, ' + lm.mode + ': these come from the program.</span></li>' +
       '<li><span class="pc-dot"></span><span>Wear laser safety glasses for 1070 nm, keep the guards closed and stay with the machine.</span></li>';
     var warnHtml = warns.map(function (c) { return '<li><span class="pc-dot warn"></span><span><b>' + esc(c.label) + '</b>: ' + esc(c.note || '') + '</span></li>'; }).join('');
+    if (!S.fw.known) { msg('pc-cut-msg', 'The controller has not been read yet, so nothing was sent. Press Read again on the Controller page, then prepare again.', 'bad'); return; }
     if (!sendIt) {
       msg('pc-cut-msg', '<b>Ready for ' + esc(materialLabel(lm)) + '.</b> No plasma plugin on the controller, so nothing was sent: the program has to pierce and set the height itself.<ul class="pc-list" style="margin-top:6px">' + setOnHead + warnHtml + '</ul>Press Start in ncSender to run the job.', 'warn');
       return;
     }
-    ask('materialLine', { tool: 'laser', materialId: lm.id }).then(function (j) {
+    ask('materialLine', { tool: 'laser', materialId: lm.id, material: lm, laser: S.cfg.laser }).then(function (j) {
       if (!j.ok) { msg('pc-cut-msg', 'Nothing was sent: ' + esc(j.error), 'bad'); return; }
       var lines = [j.line].concat(j.focusLine ? [j.focusLine] : []);
       var html = '<p>Send <b>' + esc(materialLabel(lm)) + '</b> to the controller?</p><p class="pc-mono">Pierce ' + fmt(lm.pierceHeight) + ' mm for ' + fmt(lm.pierceDelay) + ' s · cut ' + fmt(lm.cutHeight) + ' mm at ' + fmt(lm.speed, 0) + ' mm/min · height control ' + (lm.thc ? 'on' : 'off') +
@@ -2903,6 +3271,8 @@ var CAM = (function () {
       busy(true);
       ask('dryRun').then(function (j) {
         if (!j.ok) throw new Error(j.error);
+        var left = PC.firesIn(j.content);
+        if (left) throw new Error('line ' + (left - 2) + ' could still switch the ' + what + ' on.');
         var name = 'Dry run - ' + (m.fileName || 'program.nc').replace(/^.*[\\\/]/, '');
         return fetch(API_BASE + '/api/gcode-files/load-temp', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content: j.content, filename: name }) })
           .then(function (r) {
@@ -2927,41 +3297,62 @@ var CAM = (function () {
       lift = S.cfg.laser.retract;
       zeroAt = S.cfg.laser.probeOffset;
     }
+    var top = PC.liftTo(zeroAt, lift);
     var lines = PC.probeLines(p, m.wpos, zeroAt, lift);
     if (!lines) { msg('pc-cut-msg', 'The machine position is not known yet. Try again in a moment.', 'bad'); return; }
     var html = laser
-      ? '<p>The cutting head goes down at ' + fmt(p.feed, 0) + ' mm/min, at most ' + fmt(p.distance) + ' mm, until the probe input trips. Z0 is set at the sheet surface' + (S.cfg.laser.probeOffset ? ' (probe offset ' + fmt(S.cfg.laser.probeOffset) + ' mm)' : '') + ', then the head lifts to Z' + fmt(lift) + '.</p>' +
-        '<p>Check that the nozzle is over the sheet and clean, and nothing else is under it. The laser does not fire.</p><p class="pc-mono">' + lines.map(esc).join('<br>') + '</p>'
-      : '<p>The torch goes down at ' + fmt(p.feed, 0) + ' mm/min, at most ' + fmt(p.distance) + ' mm, until the probe input trips. Z0 is set at the plate surface' + (p.switchOffset ? ' (floating head travel ' + fmt(p.switchOffset) + ' mm)' : '') + ', then the torch lifts to Z' + fmt(p.retract) + '.</p>' +
-        '<p>Check that the torch is over the plate and nothing is under it.</p><p class="pc-mono">' + lines.map(esc).join('<br>') + '</p>';
+      ? '<p>The cutting head goes down at ' + fmt(p.feed, 0) + ' mm/min, at most ' + fmt(p.distance) + ' mm, until the probe input trips. Z0 is set at the sheet surface' + (S.cfg.laser.probeOffset ? ' (probe offset ' + fmt(S.cfg.laser.probeOffset) + ' mm)' : '') + ', then the head lifts to Z' + fmt(top) + '.</p>' +
+        '<p>Check that the nozzle is over the sheet and clean, and nothing else is under it. The laser does not fire. Keep this window open until it says the surface was found.</p><p class="pc-mono">' + lines.map(esc).join('<br>') + '</p>'
+      : '<p>The torch goes down at ' + fmt(p.feed, 0) + ' mm/min, at most ' + fmt(p.distance) + ' mm, until the probe input trips. Z0 is set at the plate surface' + (p.switchOffset ? ' (floating head travel ' + fmt(p.switchOffset) + ' mm)' : '') + ', then the torch lifts to Z' + fmt(top) + '.</p>' +
+        '<p>Check that the torch is over the plate and nothing is under it. Keep this window open until it says the surface was found.</p><p class="pc-mono">' + lines.map(esc).join('<br>') + '</p>';
     confirmBox('Probe surface', html, 'Probe now').then(function (yes) {
       if (!yes) return;
       var again = PC.canAct(mach());
       if (!again.ok) { msg('pc-cut-msg', esc(again.reason) + ' The ' + head + ' was not moved.', 'bad'); return; }
-      var result = null;
+      var result = null, refused = '';
+      // Long enough for the whole distance at the probe speed, and then some.
+      var limit = Math.max(90000, p.distance / p.feed * 60000 + 30000);
+      var watching = false;
       watchLines(function (l) {
+        if (!watching) return;
+        // An alarm wins over a probe result that came before it.
+        if (/^ALARM/i.test(l)) { result = 'alarm:' + l; return; }
         if (result) return;
         var pr = /^\[PRB:[^\]]*:([01])\]/.exec(l);
         if (pr) result = pr[1] === '1' ? 'ok' : 'miss';
-        else if (/^ALARM/i.test(l)) result = 'alarm:' + l;
         else if (/^error:/i.test(l)) result = 'error:' + l;
-      }, 120000);
+      }, limit + 30000);
       busy(true);
       msg('pc-cut-msg', 'Probing…', '');
-      sendLines(lines).then(function () {
-        var started = Date.now();
-        (function wait() {
-          if (result || Date.now() - started > 90000) {
+      var started = Date.now();
+      // Z0 and the lift go out only after the controller has said that the
+      // probe touched: without that, nothing is zeroed and nothing lifts.
+      // The controller repeats its last probe result when it is asked for its
+      // offsets, so only what comes after the probe line went out counts, and
+      // only together with ncSender's answer that the line was carried out.
+      sendLines(lines.slice(0, 1)).then(function () { watching = true; return sendLines(lines.slice(1, 2)); }).catch(function (e) { refused = String(e && e.message || e); }).then(function () {
+        return new Promise(function (res) {
+          (function wait() {
+            if (result || Date.now() - started > limit || (refused && Date.now() - started > 1500)) res(); else setTimeout(wait, 100);
+          })();
+        });
+      }).then(function () {
+        if (S.closed) return;
+        if (result === 'ok' && !refused) {
+          return sendLines(lines.slice(2)).then(function () {
             busy(false);
-            if (result === 'ok') msg('pc-cut-msg', '<b>Surface found.</b> Z0 is now the ' + (laser ? 'material' : 'plate') + ' surface and the ' + head + ' is at Z' + fmt(lift) + '.', 'good');
-            else if (!result) msg('pc-cut-msg', 'No probe result came back. Check the machine before you go on.', 'warn');
-            else if (result === 'miss') msg('pc-cut-msg', 'The probe did not touch anything. Z0 was not changed.', 'bad');
-            else msg('pc-cut-msg', 'The controller stopped: ' + esc(result.replace(/^(alarm|error):/, '')) + '. Z0 was not changed. Clear the alarm in ncSender before you go on.', 'bad');
-            return;
-          }
-          setTimeout(wait, 200);
-        })();
-      }).catch(function (e) { busy(false); msg('pc-cut-msg', 'Probing did not start: ' + esc(e.message || e), 'bad'); });
+            msg('pc-cut-msg', '<b>Surface found.</b> Z0 is now the ' + (laser ? 'material' : 'plate') + ' surface and the ' + head + ' is at Z' + fmt(top) + '.', 'good');
+          }, function (e) {
+            busy(false);
+            msg('pc-cut-msg', 'The probe touched, but not every step after it was done: ' + esc(e.message || e) + '. Check Z0 and the height of the ' + head + ' before you go on, and probe again.', 'bad');
+          });
+        }
+        busy(false);
+        if (result === 'miss') msg('pc-cut-msg', 'The probe did not touch anything. Z0 was not changed.', 'bad');
+        else if (result && result !== 'ok') msg('pc-cut-msg', 'The controller stopped: ' + esc(result.replace(/^(alarm|error):/, '')) + '. Z0 was not changed.' + (/^alarm/.test(result) ? ' Clear the alarm in ncSender before you go on.' : ''), 'bad');
+        else if (refused) msg('pc-cut-msg', 'Probing stopped: ' + esc(refused) + '. Z0 was not changed.', 'bad');
+        else msg('pc-cut-msg', 'No probe result came back, so Z0 was not changed and the ' + head + ' was not lifted. Check the machine before you go on.', 'warn');
+      });
     });
   }
 
@@ -3645,6 +4036,7 @@ var CAM = (function () {
         if (made.stats.slowHoles) warns.push(made.stats.slowHoles + (made.stats.slowHoles === 1 ? ' hole is' : ' holes are') + ' cut at ' + fmt(lm.holeSpeed, 0) + ' % of the speed (under ' + fmt(lm.holeDiameter) + ' mm).');
       }
       if (!isPlasma && !setup.g.sMaxKnown) warns.push('The controller has not reported $30 yet, so S1000 is used as full power. Read the controller on the Controller page, and the program is made again.');
+      if (!isPlasma && !setup.plugin && S.cfg.cam.usePlugin === 'auto' && !S.fw.known) warns.push('The controller has not been read yet, so the program is made to pierce by itself. Read the controller on the Controller page, and the program is made again.');
       if (!isPlasma && setup.plugin && setup.mat.mode === 'M4') warns.push('With the plasma plugin the program uses M3 (constant power) throughout.');
       if (!isPlasma && !setup.plugin && lm.thc) warns.push('Programs made without the plasma plugin keep the head at the cut height above Z0; the height controller does not follow the sheet. Probe the sheet first.');
       if (!isPlasma && setup.g.gasSwitch === 'manual') warns.push(lm.gas + ' is switched by hand: open it before you start.');

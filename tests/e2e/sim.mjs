@@ -159,7 +159,7 @@ export class Sim {
     for (const c of this.clients) c.write(msg);
   }
 
-  data(line) { this.emit('cnc-data', { data: line }); }
+  data(line) { if (/^(error:|ALARM)/.test(line)) this.failed = true; this.emit('cnc-data', { data: line }); }
 
   // What ncSender's send-command does to a line before it goes out.
   ncsenderCase(cmd) {
@@ -173,9 +173,14 @@ export class Sim {
     if (/^0x87$/i.test(cmd)) cmd = '\x87';
     if (!this.connected) return { status: 500, body: 'CNC controller is not connected' };
     const out = this.ncsenderCase(cmd);
+    // Held back by ncSender itself, or refused by the controller: ncSender
+    // answers 200 for both, with the outcome in the body.
+    if (this.holdBack && this.holdBack.test(out)) return { status: 200, body: { status: 'skipped', reason: 'Command cancelled: not allowed during HOLD' } };
     this.sent.push(out);
-    setTimeout(() => this.execute(out), 20);
-    return { status: 200, body: { success: true } };
+    if (this.refuse && this.refuse.test(out)) { this.data('error:20'); return { status: 200, body: { status: 'error', error: { message: 'error:20' } } }; }
+    this.failed = false;
+    this.execute(out);
+    return { status: 200, body: { status: this.failed ? 'error' : 'success' } };
   }
 
   execute(cmd) {
@@ -203,12 +208,13 @@ export class Sim {
       this.data('ok');
       return;
     }
+    if (this.oldPrb && cmd === 'G21 G90') this.data('[PRB:0.000,0.000,-10.000:1]');
     if ((m = /^G38\.2 Z(-?[\d.]+) F([\d.]+)$/.exec(cmd))) {
       const targetM = Number(m[1]) + this.wco.z;
       if (targetM <= this.plateMz) {
         this.mpos.z = this.plateMz;
         const w = this.wpos();
-        this.data('[PRB:' + this.mpos.x.toFixed(3) + ',' + this.mpos.y.toFixed(3) + ',' + this.mpos.z.toFixed(3) + ':1]');
+        if (!this.noPrb) this.data('[PRB:' + this.mpos.x.toFixed(3) + ',' + this.mpos.y.toFixed(3) + ',' + this.mpos.z.toFixed(3) + ':1]');
         this.data('ok');
         void w;
       } else {

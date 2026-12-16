@@ -1,5 +1,6 @@
 // Records docs/window.gif (and docs/discord.gif) from the real Plasma & Laser Control
-// window against the simulated ncSender in sim.mjs. Needs Playwright and ffmpeg.
+// window against the simulated ncSender in sim.mjs. Needs Playwright and ffmpeg
+// (on the path, or named in FFMPEG).
 // Usage: node tests/e2e/record_gif.mjs
 import fs from 'node:fs';
 import os from 'node:os';
@@ -17,7 +18,7 @@ const DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'pc-gif-'));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const sim = await new Sim({ program: null, fw: { 32: '1' }, settings: { tool: 'laser', machineName: 'CNC table', thcName: 'External THC', cutterName: 'Air plasma 50 A', laserName: 'Fiber 1.5 kW', laser: { head: 'raytools', headModel: 'BM115' } } }).start();
-const browser = await playwright.chromium.launch();
+const browser = await playwright.chromium.launch().catch(() => playwright.chromium.launch({ channel: 'chrome' }));
 const page = await browser.newPage({ viewport: { width: 1280, height: 880 } });
 await page.goto('http://127.0.0.1:' + sim.port + '/');
 await page.waitForFunction(() => document.getElementById('pc-version').textContent.indexOf('0.') > 0);
@@ -135,17 +136,20 @@ await scrollTo('#pc-player', 1);
 await click('#pc-player summary', 1);
 await fill('#pc-phd', 15, 1);
 await fill('#pc-phs', 60, 2);
-await click('.pc-nav-btn[data-page="program"]', 2);
-await scrollTo('#pc-g-canvas', 5);
-await scrollTo('#pc-g-load', 1);
-await click('#pc-g-load', 4);
+await caption('Copies, with lead-ins that keep clear of each part');
+await click('.pc-nav-btn[data-page="program"]', 1);
+await fill('#pc-g-cx', 3, 1);
+await fill('#pc-g-cy', 2, 3);
+await scrollTo('#pc-g-canvas', 9);
+await scrollTo('#pc-g-load', 2);
+await click('#pc-g-load', 8);
 
 await browser.close();
 await sim.stop();
 
 fs.mkdirSync(path.join(ROOT, 'docs'), { recursive: true });
 const out = path.join(ROOT, 'docs', 'window.gif');
-execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', '2', '-i', path.join(DIR, 'f%04d.png'),
+execFileSync(process.env.FFMPEG || 'ffmpeg', ['-y', '-loglevel', 'error', '-framerate', '2', '-i', path.join(DIR, 'f%04d.png'),
   '-vf', 'scale=880:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=96:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle', out]);
 fs.copyFileSync(out, path.join(ROOT, 'docs', 'discord.gif'));
 console.log(out, Math.round(fs.statSync(out).size / 1024) + ' KB', n + ' frames');

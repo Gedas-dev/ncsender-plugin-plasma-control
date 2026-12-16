@@ -16,7 +16,7 @@
  * starts a job.
  */
 
-var PC_VERSION = '0.5.0';
+var PC_VERSION = '0.5.1';
 var STORAGE_VERSION = 1;
 var HISTORY_MAX = 20;
 var DRY_RUN_HEADER = '(Plasma & Laser Control dry run: torch and laser commands removed)';
@@ -310,7 +310,8 @@ var LEAD_TYPES = ['line', 'arc', 'none'];
 // Settings for making programs from drawings (the Make program page).
 // Plasma leads are longer and curved, so plasma keeps its own settings.
 var CAM_DEFAULTS = { leadIn: 2, leadType: 'line' };
-var CAM_DEFAULTS_PLASMA = { leadIn: 5, leadType: 'arc' };
+// A 5 mm arc lead-in needs about 7.5 mm of scrap, so copies start 10 mm apart.
+var CAM_DEFAULTS_PLASMA = { leadIn: 5, leadType: 'arc', gap: 10 };
 function sanitizeCam(c, d) {
   d = d || CAM_DEFAULTS;
   if (!c || typeof c !== 'object') c = {};
@@ -332,8 +333,8 @@ function sanitizeCam(c, d) {
     usePlugin: c.usePlugin === 'yes' || c.usePlugin === 'no' ? c.usePlugin : 'auto',
     copiesX: Math.round(num(c.copiesX, 1, 1, 50)),
     copiesY: Math.round(num(c.copiesY, 1, 1, 50)),
-    gapX: num(c.gapX, 5, 0, 1000),
-    gapY: num(c.gapY, 5, 0, 1000)
+    gapX: num(c.gapX, d.gap || 5, 0, 1000),
+    gapY: num(c.gapY, d.gap || 5, 0, 1000)
   };
 }
 
@@ -513,12 +514,12 @@ var MAX_SCAN_CHARS = 4000000;
 var MAX_SCAN_LINES = 40000;
 
 function newMachine() {
-  return { x: 0, y: 0, z: 0, motion: 0, abs: true, inch: false, feed: 0, torch: false, s: 0, mist: false, flood: false, aux: {} };
+  return { x: 0, y: 0, z: 0, motion: 0, abs: true, inch: false, feed: 0, torch: false, s: 0, mist: false, flood: false, aux: {}, lost: false, absCenter: false, faults: 0 };
 }
 
 function newEvent() {
   return { line: 0, torchOn: false, torchOff: false, programEnd: false, moved: false, fx: 0, fy: 0, fz: 0, tx: 0, ty: 0, tz: 0, i: 0, j: 0, hasIJ: false, zWord: false,
-    comp: false, m3: false, m4: false, m6: false, m190: false, auxOn: false, materialComment: false, bracket: false, sWord: false, dwell: false, auxOff: false };
+    comp: false, m3: false, m4: false, m6: false, m190: false, auxOn: false, materialComment: false, bracket: false, sWord: false, dwell: false, auxOff: false, known: false, fault: 0 };
 }
 
 // Reads every line (or up to `last`), keeping a modal state, and calls
@@ -581,6 +582,8 @@ function scanProgram(content, last, visit) {
           if (t === 0 || t === 10 || t === 20 || t === 30) newMotion = t / 10;
           else if (t === 900) newAbs = true;
           else if (t === 910) newAbs = false;
+          else if (t === 901) st.absCenter = true;
+          else if (t === 911) st.absCenter = false;
           else if (t === 200) newInch = true;
           else if (t === 210) newInch = false;
           else if (t >= 410 && t < 430) ev.comp = true;
@@ -624,28 +627,67 @@ function scanProgram(content, last, visit) {
       ev.fx = st.x; ev.fy = st.y; ev.fz = st.z;
       ev.tx = tx; ev.ty = ty; ev.tz = tz;
       st.x = tx; st.y = ty; st.z = tz;
+      // known: where this move starts is known, for the arc checks.
+      ev.known = !st.lost;
+      if (st.lost && st.abs && hx && hy) st.lost = false;
     }
+    if (axis && nonModal) st.lost = true;
     if (ev.programEnd) { st.torch = false; st.mist = false; st.flood = false; st.aux = {}; }
     visit(st, ev);
   }
   return true;
 }
 
-function moveLength(motion, ev) {
+var TWO_PI = 2 * Math.PI;
+var MAX_FAULTS = 20;
+// The length of a move. For an arc (G2/G3 with I and J) ev.fault says what is
+// wrong with it: 0 nothing, 1 its start and end are not equally far from the
+// center, which grblHAL refuses with error 33, 2 it is a full circle. Both are
+// worked out together, with as few numbers as possible: in Jint every one is a
+// new object, and they count towards the 100 MB.
+function moveLength(st, ev) {
+  var motion = st.motion;
   var dx = ev.tx - ev.fx;
   var dy = ev.ty - ev.fy;
+  ev.fault = 0;
   if ((motion === 2 || motion === 3) && ev.hasIJ) {
-    var cx = ev.fx + ev.i;
-    var cy = ev.fy + ev.j;
-    var r = Math.sqrt(ev.i * ev.i + ev.j * ev.j);
-    var a0 = Math.atan2(ev.fy - cy, ev.fx - cx);
-    var a1 = Math.atan2(ev.ty - cy, ev.tx - cx);
-    var sweep = a1 - a0;
-    if (motion === 2) { while (sweep >= 0) sweep -= 2 * Math.PI; }
-    else { while (sweep <= 0) sweep += 2 * Math.PI; }
-    return Math.abs(sweep) * r;
+    // Twenty are enough to say so.
+    var judge = ev.known && !st.absCenter && st.faults < MAX_FAULTS;
+    if (judge && dx === 0 && dy === 0) ev.fault = 2;
+    dx -= ev.i;
+    dy -= ev.j;
+    var rr = ev.i * ev.i + ev.j * ev.j;
+    if (judge) {
+      // (end radius)^2 - (start radius)^2: a good arc is done after this.
+      var d = dx * dx + dy * dy - rr;
+      if (d < 0) d = -d;
+      if (d > 1e-5 * rr) ev.fault = arcFault(st, dx, dy, Math.sqrt(rr)) || ev.fault;
+    }
+    if (ev.fault) st.faults++;
+    var sweep = Math.atan2(dy, dx) - Math.atan2(-ev.j, -ev.i);
+    if (motion === 2) sweep = -sweep;
+    // An end a hair beside the start is a full circle.
+    if (sweep <= 1e-9) sweep += TWO_PI;
+    if (sweep <= 1e-9) sweep += TWO_PI;
+    return sweep * Math.sqrt(rr);
   }
   return Math.sqrt(dx * dx + dy * dy);
+}
+
+// grblHAL's own rule for the two radii of an arc (error 33).
+function arcFault(st, ex, ey, r1) {
+  var off = Math.abs(Math.sqrt(ex * ex + ey * ey) - r1), u = st.inch ? 25.4 : 1;
+  return off * u > 0.005 && (off * u > 0.5 || off > 0.001 * r1) ? 1 : 0;
+}
+
+// Programs made on the Program page never hold a full circle: they write one
+// as two halves. Versions up to 0.5.0 could write one by mistake at a rounded
+// corner, where it cuts into the part.
+var MADE_HERE = '(Made by Plasma & Laser Control ';
+function reportArcs(report, content, badArc, fullArc) {
+  function where(h) { return badArc.count + fullArc.count < MAX_FAULTS ? lineNumbers(h) : h.lines.join(', ') + ' and more'; }
+  if (fullArc.count && content.indexOf(MADE_HERE) >= 0) report.errors.push('A full circle that cuts into the part, on line ' + where(fullArc) + '. Version 0.5.0 or older could write one at a rounded corner. Make this program again on the Program page.');
+  if (badArc.count) report.warnings.push('An arc whose start and end are not equally far from its center, on line ' + where(badArc) + '. The controller stops there with error 33.');
 }
 
 function isDryRunCopy(content) {
@@ -672,7 +714,7 @@ function validateProgram(content, material) {
     return report;
   }
   report.dryRunCopy = isDryRunCopy(content);
-  var comp = newHits(), m4 = newHits(), m6 = newHits(), upperMaterial = newHits(), m190 = newHits(), zDuringCut = newHits(), auxOn = newHits();
+  var comp = newHits(), m4 = newHits(), m6 = newHits(), upperMaterial = newHits(), m190 = newHits(), zDuringCut = newHits(), auxOn = newHits(), rapidOn = newHits(), badArc = newHits(), fullArc = newHits();
   var hasMotion = false, sawInch = false, ended = false, lines = 0, pierces = 0, cut = 0;
   var feeds = [], feedLens = [];
   var wasOn = false;
@@ -689,8 +731,10 @@ function validateProgram(content, material) {
     if (ev.programEnd) ended = true;
     if (ev.moved) {
       hasMotion = true;
+      if (st.torch && st.motion === 0 && (Math.abs(ev.tx - ev.fx) > 1e-6 || Math.abs(ev.ty - ev.fy) > 1e-6)) hit(rapidOn, ev.line);
       if (st.torch && st.motion !== 0) {
-        var len = moveLength(st.motion, ev) * (st.inch ? 25.4 : 1);
+        var len = moveLength(st, ev) * (st.inch ? 25.4 : 1);
+        if (ev.fault === 1) hit(badArc, ev.line); else if (ev.fault === 2) hit(fullArc, ev.line);
         cut += len;
         if (st.feed > 0) {
           var f = Math.round(st.feed * (st.inch ? 25.4 : 1));
@@ -722,6 +766,8 @@ function validateProgram(content, material) {
   else if (pierces === 0) report.errors.push('No torch-on command (M3) was found, so this program never fires the torch.');
   if (!hasMotion) report.errors.push('The program has no moves.');
   if (comp.count) report.errors.push('Cutter compensation (G41/G42) on line ' + lineNumbers(comp) + ': grblHAL does not support it. Apply the kerf in your CAM program instead.');
+  reportArcs(report, content, badArc, fullArc);
+  if (rapidOn.count) report.warnings.push('Rapid moves (G0) with the torch on, on line ' + lineNumbers(rapidOn) + '. The arc stays on during them and cuts across the sheet. Switch the torch off (M5) before each rapid move.');
   if (m4.count) report.warnings.push('M4 on line ' + lineNumbers(m4) + ': grblHAL\'s plasma plugin expects M3 to fire the torch.');
   if (m6.count) report.warnings.push('Tool change (M6) on line ' + lineNumbers(m6) + ': a plasma program should not ask for a tool change.');
   if (upperMaterial.count) report.warnings.push('Material line on line ' + lineNumbers(upperMaterial) + ' will be ignored: ncSender sends it in capitals and grblHAL only reads a lower-case "o=". Use Prepare plasma cut instead, or put the material name in square brackets, as in na=[Mild steel].');
@@ -767,7 +813,7 @@ function validateLaser(content, material, opts) {
   }
   report.dryRunCopy = isDryRunCopy(content);
   var m3Line = 0, m3Hit = false, constant = false, poweredSincePierce = false;
-  var comp = newHits(), m3 = newHits(), m6 = newHits(), zDuringCut = newHits(), noGas = newHits(), overS = newHits(), zeroS = newHits(), rapidOn = newHits(), noDwell = newHits(), dark = newHits(), upperMaterial = newHits(), m190 = newHits();
+  var comp = newHits(), m3 = newHits(), m6 = newHits(), zDuringCut = newHits(), noGas = newHits(), overS = newHits(), zeroS = newHits(), rapidOn = newHits(), noDwell = newHits(), dark = newHits(), upperMaterial = newHits(), m190 = newHits(), badArc = newHits(), fullArc = newHits();
   var hasMotion = false, sawInch = false, ended = false, lines = 0, starts = 0, cut = 0;
   var feeds = [], feedLens = [], powers = [], powerLens = [];
   var wasOn = false, piercing = false, dwelled = false, cutSincePierce = false;
@@ -812,7 +858,8 @@ function validateLaser(content, material, opts) {
       if (st.torch && st.motion === 0 && laserMode === false) hit(rapidOn, ev.line);
       if (st.torch && st.motion !== 0) {
         var xy = Math.abs(ev.tx - ev.fx) > 1e-6 || Math.abs(ev.ty - ev.fy) > 1e-6;
-        var len = moveLength(st.motion, ev) * (st.inch ? 25.4 : 1);
+        var len = moveLength(st, ev) * (st.inch ? 25.4 : 1);
+        if (ev.fault === 1) hit(badArc, ev.line); else if (ev.fault === 2) hit(fullArc, ev.line);
         if (xy) {
           if (piercing && wantDwell && !dwelled) hit(noDwell, ev.line);
           if (piercing) startedDark();
@@ -858,6 +905,7 @@ function validateLaser(content, material, opts) {
   if (comp.count) report.errors.push('Cutter compensation (G41/G42) on line ' + lineNumbers(comp) + ': grblHAL does not support it. Apply the kerf in your CAM program instead.');
   if (overS.count) report.errors.push('S above the controller\'s highest value ($30 = ' + fmt(sMax) + ') on line ' + lineNumbers(overS) + '. The laser runs at full power there, whatever the program meant.');
   if (rapidOn.count) report.errors.push('Rapid moves (G0) with the laser on, on line ' + lineNumbers(rapidOn) + ', and laser mode is off ($32 = 0): the beam stays on during them and cuts across the sheet. Switch the laser off (M5) before each rapid move.');
+  reportArcs(report, content, badArc, fullArc);
   if (noDwell.count && !dry) report.warnings.push('No pierce dwell (G4) before cutting on line ' + lineNumbers(noDwell) + '. ' + (material.thc ? 'The controller has no plasma plugin' : 'Height control is off for this material') + ', so the program has to pierce: hold for about ' + fmt(material.pierceDelay) + ' s after switching the laser on.');
   if (dark.count && !dry) report.warnings.push('The laser gives no power during the pierce on line ' + lineNumbers(dark) + '. In laser mode ($32 = 1) grblHAL keeps the beam off after a rapid move (G0), and with M4 while the head stands still. Pierce with M3 on a line with G1 and a feed, as in G1 F300 M3 S1000. Programs made on the Program page by version 0.4.0 or older need making again.');
   // A program made by the Program page with the plasma plugin uses M3 on
@@ -927,32 +975,51 @@ function laserMaterialLine(m) {
 
 // M3/M4 come out; an aux output switched on (M62/M64) is switched off
 // instead (M63/M65), so its P word still belongs to a command. Comments are
-// matched first and handed back as they are. One pass over the program.
-// grblHAL drops spaces and reads the number as a value, so "M 3", "M03" and
-// "M3.0" are all M3. Two of them with nothing between ("M3M4") take a second pass.
-var ON_CODES = /\([^)\r\n]*\)?|;[^\r\n]*|(^|[^A-Za-z])[Mm][ \t+0]*(62|64|3|4)(?:\.0*)?(?![0-9.])/gm;
-var ON_CODE_PAIR = /[Mm][ \t+0]*(?:62|64|3|4)(?:\.0*)?[Mm]/;
-// An M code worked out while the program runs (M[...] or M#1) could be M3.
-var M_EXPRESSION = /(?:^|[^A-Za-z])[Mm][ \t]*[\[#]/;
+// matched first and handed back as they are.
+// One pass over the program. grblHAL drops spaces and tabs and reads the
+// number as a value, so "M 3", "M03" and "M3.0" are all M3.
+var ON_CODES = /\([^)\r\n]*\)?|;[^\r\n]*|[Mm][ \t+0]*(62|64|3|4)[ \t]*(?:\.[ \t0-9]*)?(?![ \t]*[0-9.])/g;
+// An M code worked out while the program runs (M[...] or M#1), or with a
+// comment or another M between the M and its number, could be M3.
+var M_EXPRESSION = /[Mm][ \t]*[\[#Mm]/;
+var M_SPLIT = /[Mm][ \t]*(?:\([^)\r\n]*\)[ \t]*)+[\[#+0-9.Mm]|[Mm][ \t]*[+0-9.][ \t+0-9.]*(?:\([^)\r\n]*\)[ \t]*)+[+0-9.]/;
+// A named parameter can stand beside an M code and change what it reads as.
+var NAMED = /#[ \t]*</;
+// Macros and subprograms are run from the controller, where a copy of the
+// program cannot change them.
+var MACRO_CALL = /[Gg][ \t0]*65(?:\.0*)?(?![0-9.])|[Mm][ \t0]*98(?:\.0*)?(?![0-9.])|^[ \t]*[Oo][^\r\n]*[Cc][Aa][Ll][Ll]/;
 
-function switchedOff(all, before, code) {
-  if (code === undefined) return all;
-  if (code === '62') return before + 'M63';
-  if (code === '64') return before + 'M65';
-  return before + ' ';
+function switchedOff(all, code) {
+  if (code === undefined || typeof code !== 'string') return all;
+  if (code === '62') return 'M63 ';
+  if (code === '64') return 'M65 ';
+  return ' ';
 }
 
 function dryRunContent(content) {
-  var body = content.replace(ON_CODES, switchedOff);
-  if (ON_CODE_PAIR.test(content)) body = body.replace(ON_CODES, switchedOff);
-  return DRY_RUN_HEADER + '\nM5\n' + body;
+  return DRY_RUN_HEADER + '\nM5\n' + content.replace(ON_CODES, switchedOff);
 }
 
-function hasCalculatedM(content) {
-  if (!M_EXPRESSION.test(content)) return false;
+// The first line of code (comments left out) that a pattern is found in, or 0.
+function codeLine(content, pattern, keepComments) {
+  if (content.search(new RegExp(pattern.source, 'm')) < 0) return 0;
   var lines = content.split('\n');
-  for (var i = 0; i < lines.length; i++) if (M_EXPRESSION.test(lines[i].replace(/\([^)]*\)?|;.*/g, ''))) return true;
-  return false;
+  for (var i = 0; i < lines.length; i++) {
+    if (!pattern.test(lines[i])) continue;
+    if (keepComments || pattern.test(lines[i].replace(/\([^)]*\)?|;.*/g, ''))) return i + 1;
+  }
+  return 0;
+}
+
+// Why no safe dry-run copy can be made of a program, or ''.
+function dryRunRefusal(content) {
+  var at = codeLine(content, M_EXPRESSION) || codeLine(content, M_SPLIT, true);
+  if (at) return 'The program works out an M code while it runs, or splits one with a comment (line ' + at + '), so the torch and laser commands cannot all be found. No dry-run copy was made.';
+  at = codeLine(content, NAMED);
+  if (at) return 'The program uses named parameters (line ' + at + '), so the torch and laser commands cannot all be found. No dry-run copy was made.';
+  at = codeLine(content, MACRO_CALL);
+  if (at) return 'The program runs a macro or subprogram (line ' + at + '). It could switch the torch or laser on, and a dry-run copy cannot change it. No dry-run copy was made.';
+  return '';
 }
 
 // ---------- consumables ----------
@@ -1145,14 +1212,18 @@ function handleRequest(p) {
     return { ok: true, report: report, stamp: prog.stamp };
   }
   if (action === 'materialLine' && p.tool === 'laser') {
-    var lmat = findLaserMaterial(cfg, String(p.materialId || ''));
-    if (!lmat) return { ok: false, error: 'That laser material was not found.' };
-    var fl = focusLine(cfg.laser.autofocus, lmat.focus);
+    // The window sends the material and laser settings it shows: ncSender gets
+    // an edit a moment later. A material that is sent but not usable is
+    // refused, never swapped for the saved one.
+    var lmat = p.material !== undefined ? sanitizeLaserMaterial(p.material, 0) : findLaserMaterial(cfg, String(p.materialId || ''));
+    if (!lmat) return { ok: false, error: p.material !== undefined ? 'That laser material is missing a power, speed, pierce height, pierce delay or cut height.' : 'That laser material was not found.' };
+    var lset = p.laser && typeof p.laser === 'object' ? sanitizeLaserConfig(p.laser) : cfg.laser;
+    var fl = focusLine(lset.autofocus, lmat.focus);
     if (fl.error) return { ok: false, error: fl.error };
     return { ok: true, line: laserMaterialLine(lmat), focusLine: fl.line, name: materialName(lmat) };
   }
   if (action === 'materialLine') {
-    var m = sanitizeMaterial(p.material, 0) || findMaterial(cfg, String(p.materialId || ''));
+    var m = p.material !== undefined ? sanitizeMaterial(p.material, 0) : findMaterial(cfg, String(p.materialId || ''));
     if (!m) return { ok: false, error: 'That material is missing a pierce height, pierce delay, cut height or cutting speed.' };
     return { ok: true, line: materialLine(m), name: materialName(m) };
   }
@@ -1160,7 +1231,8 @@ function handleRequest(p) {
     var pr = pluginContext.getProgram();
     if (!pr || typeof pr.text !== 'string') return { ok: false, error: 'No program is loaded.' };
     if (isDryRunCopy(pr.text)) return { ok: false, error: 'The loaded program is already a dry-run copy.' };
-    if (hasCalculatedM(pr.text)) return { ok: false, error: 'The program works out M codes while it runs (M[...] or M#), so the torch and laser commands cannot all be found. No dry-run copy was made.' };
+    var refusal = dryRunRefusal(pr.text);
+    if (refusal) return { ok: false, error: refusal };
     return { ok: true, content: dryRunContent(pr.text) };
   }
   if (action === 'replaced') {

@@ -59,7 +59,8 @@ async function type(page, sel, value) {
   await page.type(sel, String(value));
 }
 
-browser = await chromium.launch();
+// Playwright's own Chromium, or the Chrome that is installed.
+browser = await chromium.launch().catch(() => chromium.launch({ channel: 'chrome' }));
 
 // ---------- the Cut page ----------
 {
@@ -850,6 +851,117 @@ browser = await chromium.launch();
     }
   }
   check('every page, plasma and laser, fits from 4K to a small phone, no sideways scrolling, nothing outside the window, Close always in sight at the top right', all, bad);
+}
+
+// ---------- 0.5.1: what the window sends ----------
+{
+  const laserFw = { '32': '1', '350': '2' };
+  const LP = 'G21 G90\nG0 X10 Y10\nM8\nM7\nG1 F300 M3 S1000\nG1 X60 Y10 F1900\nM5\nM9\nM2';
+  const line = (o) => o.sim.sent.filter((l) => /^\(o=0/.test(l)).pop() || '';
+  const l = await open({ fw: laserFw, program: LP, settings: { tool: 'laser' } });
+  await l.page.fill('#pc-lpd', '3.3');
+  await l.page.click('#pc-go');
+  await modal(l.page, true);
+  await until(() => line(l));
+  check('Prepare laser cut sends a value typed a moment before', /pd=3\.3,/.test(line(l)), l.sim.sent);
+  await close(l);
+  const p = await open();
+  await p.page.fill('#pc-pd', '2.7');
+  await p.page.click('#pc-go');
+  await modal(p.page, true);
+  await until(() => line(p));
+  check('Prepare plasma cut sends a value typed a moment before', /pd=2\.7,/.test(line(p)), p.sim.sent);
+  await until(async () => /Ready/.test(await text(p.page, '#pc-cut-msg')));
+  p.sim.holdBack = /^\(o=0/;
+  await p.page.click('#pc-go');
+  await modal(p.page, true);
+  await until(async () => /Nothing was sent/.test(await text(p.page, '#pc-cut-msg')));
+  check('a material that ncSender held back is not called ready', /Nothing was sent.*not allowed during HOLD/.test(await text(p.page, '#pc-cut-msg')), await text(p.page, '#pc-cut-msg'));
+  await close(p);
+}
+for (const [name, set, want] of [
+  ['refused by the controller', (s) => { s.refuse = /^G38/; }, /Z0 was not changed/],
+  ['held back by ncSender', (s) => { s.holdBack = /^G38/; }, /not allowed during HOLD.*Z0 was not changed/]
+]) {
+  const o = await open();
+  set(o.sim);
+  await o.page.click('#pc-probe');
+  await modal(o.page, true);
+  await until(async () => /Z0 was not changed/.test(await text(o.page, '#pc-cut-msg')));
+  await sleep(300);
+  check('a probe ' + name + ': no G10, no lift, and the window says so', !o.sim.sent.some((l) => /^(G10|G0)/.test(l)) && o.sim.wco.z === -40 && want.test(await text(o.page, '#pc-cut-msg')), [o.sim.sent, await text(o.page, '#pc-cut-msg')]);
+  await close(o);
+}
+{
+  const o = await open();
+  o.sim.noPrb = true;
+  await o.page.click('#pc-probe');
+  await modal(o.page, true);
+  await sleep(2500);
+  check('without a probe result nothing is zeroed and nothing lifts', !o.sim.sent.some((l) => /^(G10|G0)/.test(l)) && o.sim.wco.z === -40, o.sim.sent);
+  await close(o);
+  const r = await open({ plateMz: -500 });
+  r.sim.oldPrb = true;
+  await r.page.click('#pc-probe');
+  await modal(r.page, true);
+  await until(async () => /Z0 was not changed/.test(await text(r.page, '#pc-cut-msg')));
+  check('an old probe result that the controller repeats is not taken for a touch', !r.sim.sent.some((l) => /^(G10|G0)/.test(l)) && r.sim.wco.z === -40 && /ALARM:5/.test(await text(r.page, '#pc-cut-msg')), [r.sim.sent, await text(r.page, '#pc-cut-msg')]);
+  await close(r);
+  const g = await open();
+  g.sim.refuse = /^G10/;
+  await g.page.click('#pc-probe');
+  await modal(g.page, true);
+  await until(async () => /probe again/.test(await text(g.page, '#pc-cut-msg')));
+  check('a refused Z0 is not called found, and the torch is not lifted to a wrong height', /not every step/.test(await text(g.page, '#pc-cut-msg')) && !g.sim.sent.some((l) => /^G0/.test(l)), g.sim.sent);
+  await close(g);
+  const l = await open({ fw: { '32': '1' }, settings: { tool: 'laser', laser: { probeOffset: 15 } } });
+  await l.page.click('#pc-probe');
+  await modal(l.page, true);
+  await until(async () => /Surface found/.test(await text(l.page, '#pc-cut-msg')));
+  check('laser probe with a 15 mm offset lifts up, not down onto the sheet', Math.abs(l.sim.wpos().z - 20) < 1e-6 && /is at Z20/.test(await text(l.page, '#pc-cut-msg')), [l.sim.wpos(), l.sim.sent]);
+  await close(l);
+}
+// ---------- 0.5.1: dry run ----------
+for (const [name, program, loads] of [
+  ['a torch command straight after a comment comes out', 'G21 G90\nG0 X0 Y0\n(Pierce)M3 S1000\nG1 X10 F1000\nM5\nM2', true],
+  ['a program with a macro gets no dry-run copy', 'G21 G90\nM3 S1000\nG65 P100\nG1 X10 F1000\nM5\nM2', false]
+]) {
+  const o = await open({ program });
+  const before = o.sim.programText;
+  await o.page.click('#pc-dry');
+  await modal(o.page, true);
+  await until(async () => /copy (was not )?loaded/.test(await text(o.page, '#pc-cut-msg')));
+  check('dry run: ' + name, loads ? /^Dry run - /.test(o.sim.job.filename) && !/M3/.test(o.sim.programText) : o.sim.programText === before && /macro/.test(await text(o.page, '#pc-cut-msg')), [o.sim.programText, await text(o.page, '#pc-cut-msg')]);
+  await close(o);
+}
+{
+  // Even if the plugin missed one, the window looks again before it loads it.
+  const o = await open();
+  const before = o.sim.programText, ask = o.sim.request.bind(o.sim);
+  o.sim.request = (b) => (b.action === 'dryRun' ? { status: 200, body: { ok: true, content: '(dry)\nM5\nG21\n(Pierce)M3 S1000' } } : ask(b));
+  await o.page.click('#pc-dry');
+  await modal(o.page, true);
+  await until(async () => /was not loaded/.test(await text(o.page, '#pc-cut-msg')));
+  check('dry run: a copy that could still fire is never loaded', o.sim.programText === before && /line 2 could still switch the torch on/.test(await text(o.page, '#pc-cut-msg')), await text(o.page, '#pc-cut-msg'));
+  await close(o);
+}
+// ---------- 0.5.1: the Program page ----------
+{
+  const pick = async (o, name, body) => { await nav(o.page, 'program'); await o.page.setInputFiles('#pc-g-file', { name, mimeType: 'text/plain', buffer: Buffer.from(body) }); await sleep(700); };
+  const circle = '0\nSECTION\n2\nENTITIES\n0\nCIRCLE\n8\n0\n10\n0\n20\n0\n40\n20\n0\nENDSEC\n0\nEOF';
+  const o = await open({ connected: false });
+  for (const k of Object.keys(o.sim.fw)) delete o.sim.fw[k];
+  await o.page.reload();
+  await sleep(900);
+  await pick(o, 'ring.dxf', circle);
+  const w = await text(o.page, '#pc-g-warns');
+  check('a controller that has not been read: the page says so, and the program can be made', /has not been read yet/.test(w) && !/does not have it/.test(w) && !(await o.page.$eval('#pc-g-save', (e) => e.disabled)), w);
+  await close(o);
+  const s = await open({ fw: { '32': '1' }, settings: { tool: 'laser', laser: { autofocus: { method: 'analog', port: 1 }, pressureOut: { method: 'analog', port: 1 } } } });
+  await pick(s, 'ring.dxf', circle);
+  check('focus and gas pressure on one output: no program, with the reason', /both set on analog output 1/.test(await text(s.page, '#pc-g-warns')) && await s.page.$eval('#pc-g-load', (e) => e.disabled), await text(s.page, '#pc-g-warns'));
+  check('and Ready to cut says it too', /both set on analog output 1/.test(await text(s.page, '#pc-ready')), await text(s.page, '#pc-ready'));
+  await close(s);
 }
 
 await browser.close();

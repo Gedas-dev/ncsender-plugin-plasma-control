@@ -553,4 +553,202 @@ test('1 and 1.5 kW with air: every starting material makes a program that passes
 });
 
 
+// ---------- 0.5.1 ----------
+const Q = Math.tan(Math.PI / 8);
+const rect = (x, y, w, h) => LW([[x, y], [x + w, y], [x + w, y + h], [x, y + h]]);
+const BASE = { kerf: 1.5, leadIn: 5, leadType: 'arc', gapX: 10, gapY: 10 };
+const PM = { power: 100, speed: 2000, pierceHeight: 3, pierceDelay: 0.3, cutHeight: 1.5 };
+function cutOut(ents, o = {}, d = {}) {
+  const r = CAM.readDxf(dxf(ents, d), {});
+  const p = CAM.plan(r.els, Object.assign({}, BASE, o));
+  return { r, p, text: CAM.gcode(p, PM, { tool: 'plasma', plugin: true, sMax: 1000 }).text };
+}
+// The arcs of a program as the controller sees them: a full circle where the
+// end is the start, and the ones grblHAL refuses with error 33.
+function arcs(text) {
+  let x = 0, y = 0;
+  const out = { full: 0, bad: 0, n: 0 };
+  for (const l of text.split('\n')) {
+    const w = {};
+    l.replace(/\([^)]*\)/g, '').replace(/([A-Z])(-?[\d.]+)/g, (_, k, v) => { w[k] = +v; });
+    if (w.X === undefined) continue;
+    if (w.G === 2 || w.G === 3) {
+      const r1 = Math.hypot(w.I, w.J), d = Math.abs(r1 - Math.hypot(w.X - x - w.I, w.Y - y - w.J));
+      out.n++;
+      if (w.X === x && w.Y === y) out.full++;
+      if (d > 0.005 && (d > 0.5 || d > 0.001 * r1)) out.bad++;
+    }
+    x = w.X; y = w.Y;
+  }
+  return out;
+}
+// How far the cut goes into material it must leave: every point of every cut
+// against every outline, with the parts found by counting outlines around it.
+function intrusion(text, polys, kerf) {
+  const seg = (p, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy, t = l ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l)) : 0; return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy); };
+  const holds = (p, q) => { let c = false; for (let i = 0, j = q.length - 1; i < q.length; j = i++) if ((q[i][1] > p[1]) !== (q[j][1] > p[1]) && p[0] < (q[j][0] - q[i][0]) * (p[1] - q[i][1]) / (q[j][1] - q[i][1]) + q[i][0]) c = !c; return c; };
+  let worst = 0;
+  for (const s of CAM.trace(text).cut) for (let i = 0; i + 1 < s.length; i++) {
+    const n = Math.max(1, Math.ceil(Math.hypot(s[i + 1][0] - s[i][0], s[i + 1][1] - s[i][1])));
+    for (let k = 0; k < n; k++) {
+      const p = [s[i][0] + (s[i + 1][0] - s[i][0]) * k / n, s[i][1] + (s[i + 1][1] - s[i][1]) * k / n];
+      let d = Infinity, around = 0;
+      for (const q of polys) { if (holds(p, q)) around++; for (let z = 0; z < q.length; z++) d = Math.min(d, seg(p, q[z], q[(z + 1) % q.length])); }
+      worst = Math.max(worst, around % 2 ? kerf / 2 + d : kerf / 2 - d);
+    }
+  }
+  return worst;
+}
+
+test('rounded corners at 3 to 6 decimals never become a full circle or an arc the controller refuses', () => {
+  for (const dec of [3, 4, 5, 6]) for (const kerf of [0, 0.1, 0.4, 1.5]) for (let k = 0; k < 25; k++) {
+    const f = (v) => +v.toFixed(dec), a = k * 1.7, r = 3 + k * 0.5;
+    const R = (x, y) => [f(x * Math.cos(a) - y * Math.sin(a)), f(x * Math.sin(a) + y * Math.cos(a))];
+    const pts = [[40 - r, 20], [r - 40, 20], [-40, 20 - r], [-40, r - 20], [r - 40, -20], [40 - r, -20], [40, r - 20], [40, 20 - r]];
+    const poly = LW(pts.map((p, i) => [...R(...p), i % 2 ? f(Q) : 0]));
+    const deg = (v) => f((v + a) * 180 / Math.PI), H = Math.PI / 2;
+    const loose = [L(...R(r - 40, -20), ...R(40 - r, -20)), L(...R(40, r - 20), ...R(40, 20 - r)), L(...R(40 - r, 20), ...R(r - 40, 20)), L(...R(-40, 20 - r), ...R(-40, r - 20)),
+      A(...R(40 - r, 20 - r), r, deg(0), deg(H)), A(...R(r - 40, 20 - r), r, deg(H), deg(2 * H)), A(...R(r - 40, r - 20), r, deg(2 * H), deg(3 * H)), A(...R(40 - r, r - 20), r, deg(3 * H), deg(4 * H))];
+    for (const e of [[poly], loose]) {
+      const m = cutOut(e, { kerf }), got = arcs(m.text);
+      assert.deepStrictEqual([got.full, got.bad, m.p.cuts.length, m.p.cuts[0].closed], [0, 0, 1, true], dec + ' decimals, kerf ' + kerf + ', ' + k + '\n' + m.text);
+      assert(got.n >= 4, 'the corners are still arcs');
+      for (const el of m.p.cuts[0].path) assert(CAM.lenOf(el) > 5e-4, 'no joint of less than a micron in the path');
+    }
+  }
+});
+
+test('the writer: hardly bent arcs go out as lines, big ones in two halves, uneven ones are fitted', () => {
+  const one = (e) => CAM.gcode({ cuts: [{ path: [e], lead: [], out: [], closed: false, pierce: [e.x1, e.y1] }] }, PM, { tool: 'plasma', plugin: true }).text;
+  const arc = (r, a, b, ccw) => ({ t: 'A', cx: 0, cy: 0, r, x1: r * Math.cos(a), y1: r * Math.sin(a), x2: r * Math.cos(b), y2: r * Math.sin(b), ccw });
+  assert.strictEqual(arcs(one(arc(0.75, 0, 1e-5, true))).n, 0, 'nothing to cut');
+  assert(/G1 X0\.75 Y0\.0075/.test(one(arc(0.75, 0, 0.01, true))), one(arc(0.75, 0, 0.01, true)));
+  const full = arcs(one(arc(10, 0, 2 * Math.PI, true)));
+  assert.deepStrictEqual([full.n, full.full], [2, 0], 'a circle in two halves');
+  const off = arc(5, 0, 2, true); off.x2 += 0.05;
+  assert.strictEqual(arcs(one(off)).bad, 0);
+});
+
+test('gaps within the joining distance close without a bad arc or a lost shape', () => {
+  for (const g of [0.001, 0.01, 0.02, 0.04]) for (const kerf of [0, 0.2, 1.5]) {
+    const box = [L(50, 5, 50, 50), L(50, 50, 0, 50)];
+    for (const e of [[L(0, 0, 45 - g, 0), A(45, 5, 5, 270, 0), ...box, L(0, 50, 0, 0)], [L(0, g, 45, g), A(45, 5, 5, 270, 0), ...box, L(0, 50, 0, g)],
+      [A(50, 50, 10, 0, 180), A(50, 50 + g, 10, 180, 0)], [A(50, 50, 10, 0, 359.9)]]) {
+      const m = cutOut(e, { kerf }), got = arcs(m.text);
+      assert.deepStrictEqual([got.full, got.bad, m.p.cuts.length, m.p.cuts[0].closed], [0, 0, 1, true], g + ' ' + kerf + '\n' + m.text);
+      assert(!m.p.warnings.some((w) => /cleanly/.test(w)), m.p.warnings.join());
+    }
+  }
+  const n = 400, dots = cutOut([LW(Array.from({ length: n }, (_, i) => [Math.cos(i / n * 2 * Math.PI), Math.sin(i / n * 2 * Math.PI)]))], { kerf: 0 });
+  assert.strictEqual(dots.p.cuts.length, 1, 'lines shorter than the joining distance are one outline');
+});
+
+test('lead-ins never pierce or cut into another part, its copy, or the part itself', () => {
+  const polysOf = (m, o) => { const own = CAM.chain(m.r.els, 0.05).map((c) => CAM.flatten(c.els, 0.01)), out = [], b = m.p.box, nx = o.copiesX || 1, ny = o.copiesY || 1, W = (b.x1 - b.x0 + o.gapX) / nx, H = (b.y1 - b.y0 + o.gapY) / ny; for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) for (const q of own) out.push(q.map((v) => [v[0] + i * W, v[1] + j * H])); return out; };
+  const U = LW([[0, 0], [46, 0], [46, 90], [25, 90], [25, 6], [20, 6], [20, 102], [0, 90]]);
+  const cases = [[[rect(0, 0, 50, 50)], { copiesX: 3, copiesY: 3, gapX: 5, gapY: 5 }], [[rect(0, 0, 100, 40)], { copiesX: 2, copiesY: 2, gapX: 5, gapY: 5 }], [[rect(0, 0, 20, 50), rect(25, 0, 20, 50)], {}], [[U], {}],
+    [[rect(0, 0, 100, 100), rect(30, 30, 40, 40), rect(36, 36, 28, 28)], {}], [[C(20, 20, 20), C(64, 20, 20)], { copiesX: 2, copiesY: 2, gapX: 4, gapY: 4 }]];
+  for (const [e, extra] of cases) for (const leadType of ['arc', 'line']) for (const kerf of [0, 0.2, 1.5]) {
+    const o = Object.assign({}, BASE, extra, { leadType, kerf, leadOut: 2, origin: 'drawing' });
+    const m = cutOut(e, o), deep = intrusion(m.text, polysOf(m, o), kerf);
+    assert(deep < 0.06, JSON.stringify([e.length, extra, leadType, kerf, deep, m.p.warnings]));
+    assert(!m.p.warnings.some((w) => /goes into the other part/.test(w)), m.p.warnings.join());
+  }
+  // Room all around: the full lead-in, where it always was.
+  for (const kerf of [0, 0.1, 1.5]) for (const leadType of ['arc', 'line']) {
+    const c = cutOut([rect(0, 0, 50, 40)], { kerf, leadType }).p.cuts[0];
+    near(CAM.pathLength(c.lead), leadType === 'arc' ? 5 * Math.PI / 2 : 5, 1e-6, 'lead');
+    near(c.lead[0].y2, 40 + kerf / 2, 1e-6, 'starts at the middle of the long side');
+  }
+  // Small holes keep the lead-in they have room for.
+  for (const kerf of [0, 0.3, 1.5, 2]) for (const leadType of ['arc', 'line']) for (const r of kerf < 1 ? [1, 1.5, 2, 2.5, 3, 4, 7] : [2, 2.5, 3, 4, 7]) {
+    const m = cutOut([rect(0, 0, 60, 60), C(30, 30, r)], { kerf, leadType }), hole = m.p.cuts[0], room = 2 * (r - kerf / 2);
+    const want = Math.min(5, room * (leadType === 'arc' ? 0.25 : 0.4));
+    near(CAM.pathLength(hole.lead), want * (leadType === 'arc' ? Math.PI / 2 : 1), 0.03, 'hole ' + r + ' kerf ' + kerf + ' ' + leadType);
+    assert(!m.p.warnings.some((w) => /no room/.test(w)), m.p.warnings.join());
+  }
+  // The pierce makes a wider hole than the cut: a whole kerf from a neighbour.
+  for (const c of cutOut([rect(0, 0, 50, 20), rect(0, 27.5, 50, 20)], { kerf: 2, leadType: 'line', origin: 'drawing' }).p.cuts) assert(c.pierce[1] < -1.9 || c.pierce[1] > 49.4 || c.pierce[0] < -1.9 || c.pierce[0] > 51.9 || (c.pierce[1] > 21.9 && c.pierce[1] < 25.6), c.pierce.join());
+  // Half a millimetre apart, without kerf: no lead-in that starts in the neighbour.
+  for (const leadType of ['arc', 'line']) {
+    const o = Object.assign({}, BASE, { kerf: 0, leadIn: 2, leadType, origin: 'drawing' }), m = cutOut([rect(0, 0, 50, 20), rect(0, 20.5, 50, 20)], o);
+    assert(intrusion(m.text, polysOf(m, o), 0) < 0.06, 'close neighbours, ' + leadType);
+  }
+  // A lead-out beside a neighbour is shortened or left out.
+  const stack = { leadType: 'none', leadOut: 5, kerf: 1.5, gapX: 3, gapY: 3, copiesY: 3, origin: 'drawing' }, st = cutOut([rect(0, 0, 50, 20)], stack);
+  assert(intrusion(st.text, polysOf(st, stack), 1.5) < 0.06, 'lead-out');
+  const none = cutOut([rect(0, 0, 50, 50)], { copiesX: 3, copiesY: 3, gapX: 1.6, gapY: 1.6 });
+  assert(none.p.cuts.some((c) => !c.lead.length) && none.p.warnings.some((w) => /no room for a lead-in/.test(w)), none.p.warnings.join());
+});
+
+test('lines drawn twice are cut once; parts that touch are kept, with a warning', () => {
+  const closed = (m) => plain(m.p.cuts.map((c) => [c.closed, Math.round(c.length * 10) / 10]));
+  const sq = closed(cutOut(SQ(0, 0, 50)));
+  for (const e of [[...SQ(0, 0, 50), L(0, 0, 50, 0)], [L(0, 0, 50, 0), ...SQ(0, 0, 50)], [...SQ(0, 0, 50), L(50, 0, 0, 0)], [...SQ(0, 0, 50), ...SQ(0, 0, 50)], SQ(0, 0, 50).flatMap((l) => [l, l, l]), [...SQ(0, 0, 50), rect(0, 0, 50, 50)]]) {
+    const m = cutOut(e);
+    assert.deepStrictEqual(closed(m), sq);
+    assert(m.p.warnings.some((w) => /drawn twice/.test(w)), m.p.warnings.join());
+  }
+  assert.strictEqual(cutOut([...SQ(0, 0, 100), C(50, 50, 10), C(50, 50, 10)]).p.cuts.length, 2);
+  for (const e of [[...SQ(0, 0, 50), ...SQ(50, 0, 50)], [...SQ(0, 0, 50), ...SQ(50, 50, 50)], [...SQ(50, 50, 50), ...SQ(0, 0, 50)]]) {
+    const m = cutOut(e);
+    assert.deepStrictEqual(closed(m), [...sq, ...sq]);
+    assert(m.p.warnings.some((w) => /More than two lines meet .*X50 Y/.test(w)) && m.p.warnings.some((w) => /goes into the other part/.test(w)), m.p.warnings.join());
+  }
+  assert.strictEqual(cutOut(Array.from({ length: 9 }, (_, i) => SQ(i % 3 * 20, Math.floor(i / 3) * 20, 20)).flat()).p.cuts.filter((c) => c.closed).length, 9);
+  // A loose line at a corner does not cost the part, and a divider drawn
+  // twice is still cut once.
+  const tail = cutOut([L(-20, -20, 0, 0), ...SQ(0, 0, 50)]);
+  assert.deepStrictEqual(closed(tail).filter((c) => c[0]), sq);
+  assert.strictEqual(tail.p.cuts.length, 2);
+  assert.strictEqual(cutOut([L(10, 10, 40, 10), L(40, 10, 10, 10)]).p.cuts.length, 1);
+  assert.strictEqual(cutOut([...SQ(0, 0, 50), ...SQ(60, 0, 50)]).p.warnings.length, 0);
+});
+
+test('blocks: uneven scale, mirrored inserts, arrays and layer 0', () => {
+  const block = (...e) => [['0', 'BLOCK', '8', '0', '2', 'B', '70', 0, '10', 0, '20', 0], ...e, ['0', 'ENDBLK']];
+  const ins = (x, ...more) => ['0', 'INSERT', '8', 'MARK', '2', 'B', '10', x, '20', 0, ...more];
+  const els = (i, b, o) => CAM.readDxf(dxf([i], { blocks: b }), o || {});
+  const box = (r) => { const p = CAM.flatten(r.els, 0.01); return [Math.min(...p.map((v) => v[0])), Math.max(...p.map((v) => v[0])), Math.min(...p.map((v) => v[1])), Math.max(...p.map((v) => v[1]))].map((v) => Math.round(v * 100) / 100 + 0); };
+  const tri = block(L(0, 0, 30, 0, '0'), L(30, 0, 0, 10, '0'), L(0, 10, 0, 0, '0'));
+  assert.deepStrictEqual(box(els(ins(100), tri)), [100, 130, 0, 10]);
+  assert.deepStrictEqual(box(els(ins(-100, '230', -1), tri)), [70, 100, 0, 10]);
+  const ring = block(C(0, 0, 10, '0'));
+  const wide = els(ins(0, '41', 2, '42', 1), ring);
+  assert.deepStrictEqual(box(wide), [-20, 20, -10, 10]);
+  for (const e of wide.els) assert(e.t === 'L' && Math.abs(Math.hypot(e.x1 / 20, e.y1 / 10) - 1) < 1e-6);
+  assert.strictEqual(els(ins(0, '41', -2, '42', 2), ring).els[0].t, 'A', 'evenly scaled circles stay arcs');
+  assert.deepStrictEqual(box(els(ins(0, '70', 3, '71', 2, '44', 50, '45', 25), tri)), [0, 130, 0, 35]);
+  assert.strictEqual(els(ins(0, '70', 3, '71', 2, '44', 50, '45', 25), tri).els.length, 18);
+  assert.deepStrictEqual(plain(els(ins(0), tri).layers), { MARK: 3 });
+  assert.strictEqual(els(ins(0), tri, { skipLayers: { MARK: true } }).els.length, 0);
+  assert.deepStrictEqual(plain(els(ins(0), block(C(0, 0, 5, 'HOLES'))).layers), { HOLES: 2 }, 'a named layer stays');
+});
+
+test('paper space is left out, and curves keep their tolerance in inch drawings', () => {
+  const border = LW([[0, 0], [420, 0], [420, 297], [0, 297]]); border.splice(2, 0, '67', 1);
+  const m = cutOut([...SQ(10, 10, 50), border]);
+  assert.strictEqual(m.p.cuts.length, 1);
+  assert(m.r.warnings.some((w) => /1 shape on a paper-space layout/.test(w)));
+  const E = (a, b, n) => ['0', 'ELLIPSE', '8', '0', '10', 0, '20', 0, '11', a, '21', 0, '40', b / a, '41', 0, '42', n || 2 * Math.PI];
+  for (const [units, a, b] of [[4, 127, 63.5], [1, 5, 2.5]]) {
+    const r = CAM.readDxf(dxf([E(a, b)], { units }), {}), s = units === 1 ? 25.4 : 1;
+    for (const e of r.els) assert((1 - Math.hypot((e.x1 + e.x2) / 2 / (a * s), (e.y1 + e.y2) / 2 / (b * s))) * b * s < 0.011, 'units ' + units);
+  }
+  const q = CAM.readDxf(dxf([[...E(20, 10, Math.PI / 2), '230', -1]]), {});
+  assert(q.els.every((e) => e.y2 <= 1e-9), 'a mirrored ellipse runs the other way');
+});
+
+test('program setup: an unread controller is not a missing plugin; focus and pressure need their own output', () => {
+  const cfg = plain(P.buildInitialConfig({}));
+  const unread = PC.parseFirmware(null, 'plasma');
+  assert(!PC.programSetup(cfg, cfg.materials[0], unread, 'x', 'plasma').error);
+  assert(/does not have it/.test(PC.programSetup(cfg, cfg.materials[0], PC.parseFirmware({ settings: { 30: '1000' } }, 'plasma'), 'x', 'plasma').error));
+  cfg.laser.autofocus.method = 'analog'; cfg.laser.autofocus.port = 1;
+  cfg.laser.pressureOut.method = 'analog'; cfg.laser.pressureOut.port = 1;
+  assert(/both set on analog output 1/.test(PC.programSetup(cfg, cfg.laserMaterials[0], unread, 'x', 'laser').error));
+  cfg.laser.pressureOut.port = 2;
+  assert(!PC.programSetup(cfg, cfg.laserMaterials[0], unread, 'x', 'laser').error);
+});
+
 console.log('\n' + passed + ' tests passed' + (process.exitCode ? ', some failed' : ''));

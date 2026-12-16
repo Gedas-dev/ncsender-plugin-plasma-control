@@ -95,7 +95,7 @@ test('the window uses the plugin id from the manifest and never starts a job', (
   assert(!/\balert\(|\bconfirm\(|\bprompt\(/.test(HTML), 'no browser dialogs');
   // Everything the window sends goes through these calls; a new one must be looked at.
   const calls = [...new Set(HTML.match(/\b(send|sendLines)\([^;)\n]*/g) || [])].sort();
-  assert.deepStrictEqual(calls, ["send('$I', true", "send('0x87', true", 'send(command, quiet', 'send(j.line, false', 'send(line, false', 'sendLines(lines', 'sendLines(w.lines'].sort());
+  assert.deepStrictEqual(calls, ["send('$I', true", "send('0x87', true", 'send(command, quiet', 'send(j.line, false', 'send(line, false', 'sendLines(lines', 'sendLines(lines.slice(0, 1', 'sendLines(lines.slice(1, 2', 'sendLines(lines.slice(2', 'sendLines(w.lines'].sort());
   // And none of what feeds them can switch on the torch or the laser.
   const fed = [].concat(PC.probeLines({ feed: 300, distance: 50 }, { x: 0, y: 0, z: 10 }, 1, 2), PC.settingWrites({ 32: '1', 30: '255', 350: '2', 367: '1' }, {}, 4).lines);
   fed.forEach((l) => assert(!/M0*[34](?![0-9.])/i.test(l), l));
@@ -465,7 +465,9 @@ test('surface probe: absolute moves only, Z0 at the plate, then lift', () => {
   assert(!lines.join(' ').includes('G91'), 'no relative mode left behind if the probe fails');
   assert.deepStrictEqual(plain(PC.probeLines({ feed: 100, distance: 20 }, { x: 0, y: 0, z: 0.1 }, 0, 5)), ['G21 G90', 'G38.2 Z-19.9 F100', 'G10 L20 P0 Z0', 'G0 Z5']);
   // Laser: the touch plate is on top of the material, so the trip point is Z = plate thickness.
-  assert.deepStrictEqual(plain(PC.probeLines({ feed: 200, distance: 30 }, { x: 0, y: 0, z: 10 }, 1.5, 2.5)), ['G21 G90', 'G38.2 Z-20 F200', 'G10 L20 P0 Z1.5', 'G0 Z2.5']);
+  // The head always ends above the place where it touched.
+  assert.deepStrictEqual(plain(PC.probeLines({ feed: 200, distance: 30 }, { x: 0, y: 0, z: 10 }, 1.5, 2.5)), ['G21 G90', 'G38.2 Z-20 F200', 'G10 L20 P0 Z1.5', 'G0 Z4']);
+  for (const at of [-20, -1.5, 0, 0.5, 5, 15, 50]) for (const lift of [1, 5, 100]) assert(PC.liftTo(at, lift) - at >= lift && PC.liftTo(at, lift) >= lift, at + ' ' + lift);
   assert.strictEqual(PC.probeLines({ feed: 1, distance: 1 }, null, 0, 1), null);
 });
 
@@ -778,12 +780,13 @@ test('dry run: M3 and M4 in every spelling grblHAL reads come out; other M codes
     const b = body(l + '\nG1 X10 F100');
     assert.strictEqual(plain(ctx.validateLaser(b, null, {})).stats.pierces, 0, l + ' => ' + b);
     assert(!/M[\s+0]*[34](?![\d])/i.test(b), l + ' => ' + b);
+    assert.strictEqual(PC.firesIn(b), 0, 'the window agrees: ' + b);
   }
   for (const [l, want] of [['M64 P0', 'M65 P0'], ['M 64 P1', 'M65 P1'], ['M62.0 P2', 'M63 P2']]) assert.strictEqual(body(l), want);
-  for (const l of ['M30', 'M 30', 'M5', 'M3.1', 'M40', 'M8', 'M65 P3', '(M3 here)', 'G1 X1 ; then M 3', 'G3 X1 I1']) assert.strictEqual(body(l), l);
+  for (const l of ['M30', 'M 30', 'M5', 'M40', 'M8', 'M65 P3', '(M3 here)', 'G1 X1 ; then M 3', 'G3 X1 I1']) assert.strictEqual(body(l), l);
   const p = plugin({ program: { text: 'G21\nM[1+2] S100\nG1 X1 F100', stamp: '1' } });
   const r = plain(p.ctx.onRequest({ action: 'dryRun' }));
-  assert(!r.ok && /works out M codes/.test(r.error), JSON.stringify(r));
+  assert(!r.ok && /works out an M code/.test(r.error), JSON.stringify(r));
   const c = plugin({ program: { text: 'G21 (M[3])\nM3\nG1 X1 F100 ; M#1', stamp: '1' } });
   assert.strictEqual(plain(c.ctx.onRequest({ action: 'dryRun' })).ok, true, 'in a comment it does not matter');
 });
@@ -829,6 +832,78 @@ test('buttons: Close is a standard button, last in the top bar, above a question
   const z = (sel) => +new RegExp('\\' + sel + ' \\{[^}]*z-index: (\\d+)').exec(css)[1];
   assert(z('.pc-close') > z('.pc-modal'), 'a question does not cover Close');
   for (const sel of ['.pc-btn', '.pc-go']) { const rule = new RegExp('\\n  \\' + sel + ' \\{[^}]*\\}').exec(css)[0]; assert(/min-height: 44px; padding: 10px 16px/.test(rule) && /font-size: 0\.92rem/.test(rule), rule); }
+});
+
+test('dry run: codes straight after a comment come out; macros, split and calculated codes are refused', () => {
+  const dry = (text) => plain(plugin({ program: { text, stamp: '1' } }).ctx.onRequest({ action: 'dryRun' }));
+  const body = (text) => dry(text).content.split('\n').slice(2).join('\n');
+  assert.strictEqual(body('(Pierce)M3 S1000'), '(Pierce) S1000');
+  assert.strictEqual(body('(a)M64 P0'), '(a)M65 P0');
+  assert.strictEqual(body('(M3)M03(M4)'), '(M3) (M4)');
+  for (const t of ['G65 P100', 'g 65 P1', 'G1 X1\nM98 P2', 'o100 call', 'M(a)3', 'M(a)(b)3', 'M[3]', 'M#1', '#<m3>=1', 'M0#<x>4']) { const r = dry('G21\n' + t); assert(!r.ok && /No dry-run copy/.test(r.error), t); }
+  for (const t of ['(#<a>)', '(G65 P1)', 'G1 X1 ; M98', 'M8 (air) M5', 'G650', 'M5 (off)\nM3 (on) S1']) assert(dry(t).ok, t);
+});
+
+test('dry run: 20,000 random lines, read back the way grblHAL does, never switch anything on', () => {
+  let seed = 7;
+  const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const bits = ['M', 'm', 'M3', 'M4', 'M62', 'M64', 'M5', '3', '4', '0', '.', '+', ' ', '\t', '(a)', '(', '; ', '\n', 'P1', 'X1', 'M03', 'M3.0', 'G1', 'S1', '#<m3>'];
+  let made = 0;
+  const prog = { text: '', stamp: '1' };
+  const { ctx } = plugin({ program: prog });
+  for (let i = 0; i < 20000; i++) {
+    prog.text = '';
+    for (let k = 0; k < 7; k++) prog.text += bits[Math.floor(rnd() * bits.length)];
+    const r = ctx.onRequest({ action: 'dryRun' });
+    if (!r.ok) continue;
+    made++;
+    assert.strictEqual(PC.firesIn(r.content), 0, JSON.stringify(prog.text) + ' => ' + JSON.stringify(r.content));
+  }
+  assert(made > 10000, 'most lines still get a copy: ' + made);
+  for (const t of ['M3', ' m 0 3', '(a)M4', 'G1 X1M62P1', 'M64 P0', 'M3.001', 'M(a)3', 'M#1', 'M0#<a>4']) assert.strictEqual(PC.firesIn('G21\n' + t), 2, t);
+  for (const t of ['M30', 'M5', '(M3)', '; M4', 'M63 P1', 'M300']) assert.strictEqual(PC.firesIn(t), 0, t);
+});
+
+test('Prepare: the material and settings the window shows are used, and a bad one is refused', () => {
+  const { ctx } = plugin();
+  const cfg = ctx.buildInitialConfig({ tool: 'laser' });
+  const lm = Object.assign(plain(cfg.laserMaterials[0]), { pierceDelay: 3.3, focus: 2 });
+  const af = { method: 'axis', axis: 'A', axisAtZero: 10, unitsPerMm: 1, minMm: -5, maxMm: 5 };
+  const a = plain(ctx.onRequest({ action: 'materialLine', tool: 'laser', materialId: lm.id, material: lm, laser: { autofocus: af } }));
+  assert(a.ok && /pd=3\.3,/.test(a.line) && a.focusLine === 'G53 G0 A12', JSON.stringify(a));
+  assert(plain(ctx.onRequest({ action: 'materialLine', tool: 'laser', materialId: lm.id })).ok, 'the id alone still works');
+  for (const bad of [null, {}, Object.assign({}, lm, { speed: 'x' })]) assert(!ctx.onRequest({ action: 'materialLine', tool: 'laser', materialId: lm.id, material: bad }).ok, 'never the saved one instead');
+  const pm = cfg.materials[0];
+  assert(!ctx.onRequest({ action: 'materialLine', materialId: pm.id, material: { feed: 1 } }).ok);
+  assert(/pd=2\.7,/.test(ctx.onRequest({ action: 'materialLine', material: Object.assign(plain(pm), { pierceDelay: 2.7 }) }).line));
+});
+
+test('program check: rapid moves with the torch on, arcs the controller refuses, and the stray circle of 0.5.0', () => {
+  const { ctx } = plugin();
+  const P = (t) => plain(ctx.validateProgram(t, null)), Z = (t) => plain(ctx.validateLaser(t, null, {}));
+  assert(P('G21 G90\nM3\nG1 X50 F2000\nG0 X90\nM5').warnings.some((w) => /Rapid moves \(G0\) with the torch on, on line 4/.test(w)));
+  assert(!P('G21 G90\nM3\nG0 Z5\nG1 X50 F2000\nM5\nG0 X90').warnings.some((w) => /Rapid/.test(w)));
+  for (const check of [P, Z]) {
+    const err = (t) => check('G21 G90\nG0 X0 Y0\nM3 S1\nG1 F300 X1\n' + t + '\nM5').warnings.some((w) => /error 33/.test(w));
+    assert(err('G2 X11 Y0 I5.5 J0'), 'ends 5.5 and 4.5 from the center');
+    assert(!err('G2 X11 Y0 I5 J0'));
+    assert(!err('G2 X11.004 Y0 I5 J0'), 'inside grblHAL\'s tolerance');
+    assert(!err('G53 G0 X5\nG2 X11 Y0 I5.5 J0'), 'after a machine-coordinate move the start is not known');
+    assert(!err('G90.1\nG2 X11 Y0 I6 J0'), 'absolute centers are not judged');
+    const full = 'G0 X0 Y0\nM3 S1\nG2 X0 Y0 I0 J0.75 F100\nM5';
+    assert(check('(Made by Plasma & Laser Control 0.5.0)\n' + full).errors.some((e) => /Make this program again/.test(e)));
+    assert(!check('(Other CAM)\n' + full).errors.length, 'a full circle from elsewhere is fine');
+    const many = check('G0 X0 Y0\nM3 S1 F100\n' + 'G2 X1 Y0 I3 J0\nG2 X0 Y0 I3 J0\n'.repeat(40) + 'M5').warnings.find((w) => /error 33/.test(w));
+    assert(/on line 3, 4, 5, 6, 7 and more\./.test(many), many);
+  }
+});
+
+test('copies: plasma starts 10 mm apart, the laser 5 mm, and a saved gap is kept', () => {
+  const { ctx } = plugin();
+  const c = ctx.buildInitialConfig({});
+  assert.deepStrictEqual([c.camPlasma.gapX, c.camPlasma.gapY, c.cam.gapX, c.cam.gapY], [10, 10, 5, 5]);
+  const old = ctx.buildInitialConfig({ camPlasma: { gapX: 5, gapY: 0 } });
+  assert.deepStrictEqual([old.camPlasma.gapX, old.camPlasma.gapY], [5, 0]);
 });
 
 console.log('\n' + passed + ' tests passed' + (process.exitCode ? ', some failed' : ''));
