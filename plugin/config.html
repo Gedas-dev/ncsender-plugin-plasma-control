@@ -18,8 +18,7 @@
   .pc-root[data-tool="laser"] .pc-dot.hot { background: var(--pc-beam); box-shadow: 0 0 8px var(--pc-beam); }
   .pc-side-foot { display: flex; flex-direction: column; gap: 8px; }
   .pc-version { font-size: 0.75rem; color: var(--color-text-secondary, #9aa3b5); padding: 0 6px; }
-  .pc-close { min-height: 44px; border-radius: 8px; border: 1px solid var(--color-border, #3a4254); background: var(--color-surface, #1f2430); color: var(--color-text-primary, #e6e9ef); font: inherit; font-weight: 600; cursor: pointer; }
-  .pc-close:hover { border-color: var(--color-accent, #4a90e2); }
+  .pc-close { flex: none; position: relative; z-index: 40; }
   .pc-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
   .pc-head { padding: 14px 22px 12px; border-bottom: 1px solid var(--color-border, #3a4254); display: flex; align-items: center; gap: 14px; }
   .pc-head-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -65,7 +64,7 @@
   .pc-check { display: flex; align-items: center; gap: 10px; font-weight: 600; cursor: pointer; min-height: 36px; }
   .pc-check input { width: 20px; height: 20px; accent-color: var(--pc-hot); }
   .pc-btns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  .pc-btn { min-height: 42px; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--color-border, #3a4254); background: var(--color-surface-muted, #262c3a); color: var(--color-text-primary, #e6e9ef); font: inherit; font-weight: 600; cursor: pointer; }
+  .pc-btn { min-height: 44px; padding: 10px 16px; border-radius: 8px; border: 1px solid var(--color-border, #3a4254); background: var(--color-surface-muted, #262c3a); color: var(--color-text-primary, #e6e9ef); font: inherit; font-size: 0.92rem; font-weight: 600; cursor: pointer; }
   .pc-btn:hover:not(:disabled) { border-color: var(--color-accent, #4a90e2); }
   .pc-btn:disabled { opacity: 0.45; cursor: not-allowed; }
   .pc-btn.small { min-height: 34px; padding: 5px 10px; font-size: 0.85rem; }
@@ -95,7 +94,7 @@
   .pc-layers .pc-check { font-weight: 500; min-height: 30px; }
   .pc-btn.danger { color: var(--pc-bad); }
   .pc-btn.primary { background: var(--color-accent, #4a90e2); border-color: var(--color-accent, #4a90e2); color: #fff; }
-  .pc-go { min-height: 54px; width: 100%; border: 0; border-radius: 10px; background: linear-gradient(90deg, var(--pc-hot), var(--pc-hot-2)); color: #1a1208; font: inherit; font-size: 1.05rem; font-weight: 800; letter-spacing: 0.02em; cursor: pointer; }
+  .pc-go { min-height: 44px; padding: 10px 16px; width: 100%; border: 0; border-radius: 10px; background: linear-gradient(90deg, var(--pc-hot), var(--pc-hot-2)); color: #1a1208; font: inherit; font-size: 0.92rem; font-weight: 800; letter-spacing: 0.02em; cursor: pointer; }
   .pc-go:disabled { filter: grayscale(0.7); opacity: 0.6; cursor: not-allowed; }
   .pc-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
   .pc-list li { display: flex; gap: 8px; align-items: flex-start; font-size: 0.85rem; }
@@ -166,10 +165,11 @@
     .pc-nav { flex-direction: row; flex-wrap: wrap; overflow: visible; gap: 4px; }
     .pc-nav-btn { width: auto; flex: 1 1 30%; min-height: 40px; padding: 8px; gap: 6px; font-size: 0.85rem; }
     .pc-side-foot { flex-direction: row; align-items: center; justify-content: space-between; }
-    .pc-close { min-height: 38px; padding: 0 18px; }
     .pc-body { overflow: visible; padding: 12px; }
-    .pc-head { padding: 12px; flex-wrap: wrap; }
-    .pc-tool { width: 100%; }
+    .pc-main { display: contents; }
+    .pc-head { order: -1; padding: 12px; flex-wrap: wrap; }
+    .pc-head-text { flex: 1 1 0; }
+    .pc-tool { width: 100%; order: 1; }
     .pc-tool button { flex: 1 1 50%; }
     .pc-grid2, .pc-btns { grid-template-columns: minmax(0, 1fr); }
     .pc-set-row { grid-template-columns: minmax(0, 1fr); }
@@ -197,15 +197,14 @@
     </nav>
     <div class="pc-side-foot">
       <span class="pc-version" id="pc-version">Plasma &amp; Laser Control</span>
-      <button type="button" class="pc-close" id="pc-close">Close</button>
     </div>
   </aside>
 
   <section class="pc-main">
     <div class="pc-upd" id="pc-upd" hidden>
       <span class="pc-upd-text" id="pc-upd-text"></span>
-      <button type="button" class="pc-btn small" id="pc-upd-notes">What's new</button>
-      <button type="button" class="pc-btn small primary" id="pc-upd-go">Update now</button>
+      <button type="button" class="pc-btn" id="pc-upd-notes">What's new</button>
+      <button type="button" class="pc-btn primary" id="pc-upd-go">Update now</button>
       <ul class="pc-upd-list" id="pc-upd-list" hidden></ul>
     </div>
     <header class="pc-head">
@@ -217,6 +216,7 @@
         <button type="button" data-tool="laser" class="active" aria-pressed="true">Laser</button>
         <button type="button" data-tool="plasma" aria-pressed="false">Plasma</button>
       </div>
+      <button type="button" class="pc-btn pc-close" id="pc-close">Close</button>
     </header>
 
     <div class="pc-body" id="pc-body">
@@ -271,12 +271,12 @@
               </div>
               <div class="pc-field"><span>Pierce steps</span>
                 <div class="pc-table-wrap"><table class="pc-table pc-stages"><thead><tr><th>#</th><th>Height</th><th>Time</th><th>Power</th><th>Gas</th><th>Focus</th><th></th></tr></thead><tbody id="pc-lstages"></tbody></table></div>
-                <div class="pc-row"><button type="button" class="pc-btn small" id="pc-lstage-add">Add a pierce step</button><span class="pc-note" id="pc-lstage-note"></span></div>
+                <div class="pc-row"><button type="button" class="pc-btn" id="pc-lstage-add">Add a pierce step</button><span class="pc-note" id="pc-lstage-note"></span></div>
                 <p class="pc-note">Height and focus in mm, time in s, power in %, gas in bar. Leave gas or focus empty to keep the cut's.</p>
               </div>
               <p class="pc-note">Made programs (Program page) use all of these. Programs from elsewhere use only the pierce height, pierce delay and cut height, sent to grblHAL's plasma plugin. Pulse frequency and duty are set on the laser source; grblHAL sets the power. Without pierce steps the laser pierces once, at the pierce height, for the pierce delay, at the pierce power. Gas bar and focus in a step need a pressure output or auto focus on the Devices page.</p>
             </details>
-            <p class="pc-note">Speed, gas, pressure, nozzle and cut height start from published Raycus and IPG cutting tables for the source power chosen on the Devices page (3, 6 or 12 kW). Focus and pierce values are only starting points. Every machine differs, so tune them on test cuts. Without auto focus, set the focus on the cutting head; it is kept here so you know what to set.</p>
+            <p class="pc-note">Speed, gas, pressure, nozzle and cut height start from published Raycus and IPG cutting tables for the source power chosen on the Devices page (1, 1.5, 3, 6 or 12 kW). Focus and pierce values are only starting points. Every machine differs, so tune them on test cuts. Without auto focus, set the focus on the cutting head; it is kept here so you know what to set.</p>
           </div>
           <div class="pc-card" data-tool-only="plasma">
             <div class="pc-card-head"><h3>Material</h3><span class="pc-note pc-saved-note" id="pc-saved"></span></div>
@@ -304,7 +304,7 @@
             <p class="pc-note">These are starting points. Check them against your cutter's cut chart. The cutting current is set on the cutter itself; it is kept here so you know what to set.</p>
           </div>
           <div class="pc-card">
-            <div class="pc-card-head"><h3>Before you cut</h3><button type="button" class="pc-btn small" id="pc-recheck">Check again</button></div>
+            <div class="pc-card-head"><h3>Before you cut</h3><button type="button" class="pc-btn" id="pc-recheck">Check again</button></div>
             <ul class="pc-list" id="pc-ready"></ul>
             <div class="pc-btns">
               <button type="button" class="pc-btn" id="pc-probe">Probe surface</button>
@@ -371,7 +371,7 @@
         <div class="pc-msg" id="pc-c-issues" hidden></div>
         <div class="pc-card" style="margin-top:14px">
           <div class="pc-card-head"><h3 id="pc-c-title">Plasma settings on the controller</h3>
-            <div class="pc-row"><button type="button" class="pc-btn small" id="pc-c-read">Read again</button><button type="button" class="pc-btn small primary" id="pc-c-write" disabled>Write changes</button></div></div>
+            <div class="pc-row"><button type="button" class="pc-btn" id="pc-c-read">Read again</button><button type="button" class="pc-btn primary" id="pc-c-write" disabled>Write changes</button></div></div>
           <p class="pc-note">Only the settings your grblHAL build has are shown. Changes are written when you press Write changes, and only while the machine is idle.<span> Mode and input changes need a controller restart.</span><span data-tool-only="laser"> For the laser, grblHAL's plasma plugin does pierce height, pierce delay, cut height and the up/down height control; its arc ok input must see the laser's ready signal (or the height controller's), or the plugin stops the cut after the arc fail timeout ($358).</span></p>
           <div id="pc-c-settings"></div>
           <div class="pc-msg" id="pc-c-msg" hidden></div>
@@ -388,7 +388,7 @@
           <div class="pc-row"><span class="pc-note">Last report:</span><span class="pc-mono" id="pc-raw">none yet</span></div>
         </div>
         <div class="pc-card" style="margin-top:14px">
-          <div class="pc-card-head"><h3>Inputs and outputs</h3><div class="pc-row"><button type="button" class="pc-btn small" id="pc-io-read">Test I/O</button><button type="button" class="pc-btn small" id="pc-thc-read" data-tool-only="plasma">Test THC</button></div></div>
+          <div class="pc-card-head"><h3>Inputs and outputs</h3><div class="pc-row"><button type="button" class="pc-btn" id="pc-io-read">Test I/O</button><button type="button" class="pc-btn" id="pc-thc-read" data-tool-only="plasma">Test THC</button></div></div>
           <div class="pc-msg" id="pc-io-msg">Press Test I/O to ask the controller which firmware, plugins and inputs it has.</div>
         </div>
       </div>
@@ -428,7 +428,7 @@
         <div class="pc-card" id="pc-dev-laser" data-tool-only="laser" style="margin-top:14px">
           <h3>Fiber laser and cutting head</h3>
           <div class="pc-grid2">
-            <label class="pc-field"><span>Laser source power</span><select id="pc-l-kw"><option value="3">3 kW</option><option value="6">6 kW</option><option value="12">12 kW</option></select></label>
+            <label class="pc-field"><span>Laser source power</span><select id="pc-l-kw"><option value="1">1 kW</option><option value="1.5">1.5 kW</option><option value="3">3 kW</option><option value="6">6 kW</option><option value="12">12 kW</option></select></label>
             <label class="pc-field"><span>Cutting head</span><select id="pc-l-head"><option value="raytools">Raytools</option><option value="wsx">WSX</option><option value="other">Other</option></select></label>
             <label class="pc-field"><span>Head model</span><input type="text" id="pc-l-hmodel" maxlength="40" placeholder="BM115, NC30A …"></label>
             <label class="pc-field"><span>Focus</span><select id="pc-af-method"><option value="off">Set by hand on the head</option><option value="analog">Auto focus, 0–10 V analog output</option><option value="axis">Auto focus, focus servo on an axis</option></select></label>
@@ -452,13 +452,14 @@
           </div>
           <div>
             <div class="pc-sep" style="margin:10px 0"></div>
-            <h3 style="margin:0 0 8px;font-size:0.95rem">Assist gas valves</h3>
+            <h3 style="margin:0 0 8px;font-size:0.95rem">Assist gas valves and extraction</h3>
             <div class="pc-grid2">
               <label class="pc-field"><span>Oxygen (O2) switched by</span><select class="pc-gas" data-gas="O2"></select></label>
               <label class="pc-field"><span>Nitrogen (N2) switched by</span><select class="pc-gas" data-gas="N2"></select></label>
               <label class="pc-field"><span>Air switched by</span><select class="pc-gas" data-gas="Air"></select></label>
+              <label class="pc-field"><span>Fume extraction switched by</span><select id="pc-l-extraction"></select></label>
             </div>
-            <p class="pc-note">M8 and M7 are grblHAL's flood and mist outputs. An aux output is switched on with M64 P<i>n</i> (or M62 with the motion) and off with M65. The program check looks for the material's gas before each cut.</p>
+            <p class="pc-note">M8 and M7 are grblHAL's flood and mist outputs. An aux output is switched on with M64 P<i>n</i> (or M62 with the motion) and off with M65. The program check looks for the material's gas before each cut. Programs made on the Program page switch the extraction on before the first move and off at the end; M9 ends both M8 and M7.</p>
             <div class="pc-grid2" style="margin-top:10px">
               <label class="pc-field"><span>Gas pressure</span><select id="pc-po-method"><option value="off">Set by hand on the regulator</option><option value="analog">Proportional valve, 0–10 V output</option></select></label>
               <label class="pc-field" data-po="analog"><span>Analog output (M68 E)</span><input type="number" id="pc-po-port" step="1" min="0" max="15"></label>
@@ -1001,6 +1002,7 @@ var PC = (function () {
     if (tool === 'plasma') return plasmaSetup(cfg, m, fw, version);
     if (!m) return { error: 'Choose a laser material on the Cut page first.' };
     var l = cfg.laser, cam = cfg.cam;
+    if (l.extraction && l.extraction !== 'off' && l.extraction === (l.gas[m.gas] || 'manual')) return { error: 'The extraction and the ' + (m.gas === 'O2' ? 'oxygen' : m.gas === 'N2' ? 'nitrogen' : 'air') + ' are both switched by ' + l.extraction + '. Choose another output for one of them on the Devices page.' };
     var plugin = cam.usePlugin === 'yes' || (cam.usePlugin === 'auto' && fw && fw.plugin === true);
     var stages = m.pierceStages && m.pierceStages.length ? m.pierceStages : null;
     var p1 = stages ? stages[0] : { height: m.pierceHeight, time: m.pierceDelay };
@@ -1025,6 +1027,7 @@ var PC = (function () {
         plugin: plugin,
         materialLine: plugin ? laserLine(m, p1.height, p1.time) : null,
         gasSwitch: sw,
+        extraction: l.extraction || 'off',
         focus: af.method === 'off' ? null : function (mm) { return focusLine(af, mm); },
         pressure: l.pressureOut && l.pressureOut.method === 'analog' ? function (bar) { return pressureLine(l.pressureOut, bar); } : null,
         microJoints: cam.microJoints,
@@ -1937,6 +1940,8 @@ var CAM = (function () {
     var gon = gasOn(g.gasSwitch), goff = gasOff(g.gasSwitch);
     var em = emitter(lines);
     var safeZ = Math.max(mat.pierceHeight, stages[0].height || 0) + (g.retract || 5);
+    var xon = plasma ? null : gasOn(g.extraction), xoff = plasma ? null : gasOff(g.extraction);
+    if (xon) lines.push(xon);
     lines.push('G0 Z' + f4(safeZ));
     var focusErr = null;
     var beamOn = false;
@@ -1977,7 +1982,10 @@ var CAM = (function () {
       if (!gasStarted && gon) { lines.push(gon); gasStarted = true; if (mat.extraBlow > 0) lines.push('G4 P' + f4(mat.extraBlow)); }
       else if (!gasStarted) { gasStarted = true; if (mat.extraBlow > 0) lines.push('G4 P' + f4(mat.extraBlow)); }
       lines.push('G0 Z' + f4(st0.height));
-      lines.push('M3 S' + f4(S(st0.power)));
+      // In laser mode grblHAL keeps the laser at zero power while the motion
+      // mode is G0, also standing still. G1 (a mode here, it moves nothing)
+      // gives the pierce its beam.
+      lines.push((plasma ? '' : 'G1 F300 ') + 'M3 S' + f4(S(st0.power)));
       beamOn = true;
       em.setS(S(st0.power));
       // With the plasma plugin the first pierce delay is in the material line
@@ -1999,8 +2007,13 @@ var CAM = (function () {
       if (!usePlugin) lines.push('G1 Z' + f4(mat.cutHeight) + ' F300');
       focus(mat.focus, 'Cut focus');
       pressure(mat.pressure, 'Cut gas');
+      // M4 gives no power while the head stands still, so the laser-on delay
+      // is waited out before it, still in M3.
+      if (mat.laserOnDelay > 0) {
+        if (mode === 'M4') lines.push('S' + f4(cutS));
+        lines.push('G4 P' + f4(mat.laserOnDelay));
+      }
       if (mode === 'M4') { lines.push('M4 S' + f4(cutS)); em.setS(cutS); }
-      if (mat.laserOnDelay > 0) lines.push('G4 P' + f4(mat.laserOnDelay));
       em.reset();
       em.setS(mode === 'M4' ? cutS : S(stages[stages.length - 1].power));
       // Cut: lead, path, lead-out, with slow start and stop, micro-joints
@@ -2060,6 +2073,7 @@ var CAM = (function () {
       em.reset();
     }
     if (goff) lines.push(goff);
+    if (xoff && xoff !== goff) lines.push(xoff);
     lines.push('G0 Z' + f4(safeZ));
     lines.push('M2');
     if (!stats.contours) notes.push('Nothing to cut.');
@@ -2532,7 +2546,7 @@ var CAM = (function () {
       if (checkAgain && !S.closed) runCheck();
     }
     var t = tool();
-    ask('check', { tool: t, materialId: S.cfg[KIT[t].sel], material: materialOf(t), laser: S.cfg.laser, sMax: S.fw.sMax, laserMode: S.fw.laserMode }).then(function (j) {
+    ask('check', { tool: t, materialId: S.cfg[KIT[t].sel], material: materialOf(t), laser: S.cfg.laser, sMax: S.fw.sMax, laserMode: S.fw.laserMode, plugin: S.fw.known ? S.fw.plugin : null }).then(function (j) {
       S.report = j && j.ok ? j.report : null;
       renderCheck();
       done();
@@ -2779,7 +2793,7 @@ var CAM = (function () {
       function bar(s) { var cls = s === null ? '' : s >= 1 ? 'bad' : s >= 0.8 ? 'warn' : ''; return '<div class="pc-bar"><i class="' + cls + '" style="width:' + Math.round((s || 0) * 100) + '%"></i></div>'; }
       var div = document.createElement('div');
       div.className = 'pc-card';
-      div.innerHTML = '<div class="pc-card-head"><h3>' + esc(c.name) + (c.due ? ' <span class="pc-dot bad" style="display:inline-block"></span>' : '') + '</h3><button type="button" class="pc-btn small" data-replaced="' + k + '">Replaced</button></div>' +
+      div.innerHTML = '<div class="pc-card-head"><h3>' + esc(c.name) + (c.due ? ' <span class="pc-dot bad" style="display:inline-block"></span>' : '') + '</h3><button type="button" class="pc-btn" data-replaced="' + k + '">Replaced</button></div>' +
         '<div class="pc-note">' + (c.replacedAt ? 'Replaced ' + esc(new Date(c.replacedAt).toLocaleDateString()) : 'Counting since the plugin was installed') + '</div>' +
         (laserCard ? '' : '<div><div class="pc-row" style="justify-content:space-between"><span>Pierces</span><b>' + c.pierces + (c.limitPierces ? ' / ' + c.limitPierces : '') + '</b></div>' + bar(sp) + '</div>') +
         '<div><div class="pc-row" style="justify-content:space-between"><span>' + (laserCard ? 'Laser-on time' : 'Arc-on time') + '</span><b>' + esc(PC.duration(c.arcSec)) + (c.limitArcMin ? ' / ' + c.limitArcMin + ' min' : '') + '</b></div>' + bar(sa) + '</div>' +
@@ -3203,9 +3217,12 @@ var CAM = (function () {
       var g = el.getAttribute('data-gas');
       if ((S.gasSwitches || []).indexOf(el.value) >= 0) S.cfg.laser.gas[g] = el.value;
       saveCfg(); renderLaserTiles(); renderMachine(); runCheck();
+    } else if (el.id === 'pc-l-extraction') {
+      if (el.value === 'off' || (el.value !== 'manual' && (S.gasSwitches || []).indexOf(el.value) >= 0)) S.cfg.laser.extraction = el.value;
+      saveCfg(); remake();
     } else if (el.id === 'pc-l-kw') {
       var kw = Number(el.value);
-      if (kw === 3 || kw === 6 || kw === 12) S.cfg.laser.sourceKw = kw;
+      if (kw === 1 || kw === 1.5 || kw === 3 || kw === 6 || kw === 12) S.cfg.laser.sourceKw = kw;
       saveCfg(); renderLaserTiles(); renderMachine();
       msg('pc-dev-msg', 'Your laser materials are kept. To use the ' + kw + ' kW starting materials, press "Load the starting materials for this power".', 'good');
     } else if (el.id === 'pc-po-method') {
@@ -3222,18 +3239,18 @@ var CAM = (function () {
       saveCfg(); renderHead(); renderMachine();
     }
   });
-  // Swaps the starting materials (ids k3-, k6-, k12-) for the set of the
+  // Swaps the starting materials (ids k1-, k1_5-, k3-, k6-, k12-) for the set of the
   // chosen power; materials the user added stay.
   on($('pc-l-kwload'), 'click', function () {
     if (!S.cfg) return;
     var kw = S.cfg.laser.sourceKw;
     var set = (S.laserSets && S.laserSets[kw]) || [];
     if (!set.length) return;
-    var starting = S.cfg.laserMaterials.filter(function (m) { return /^k(3|6|12)-/.test(m.id); }).length;
+    var starting = S.cfg.laserMaterials.filter(function (m) { return /^k(1|1_5|3|6|12)-/.test(m.id); }).length;
     var own = S.cfg.laserMaterials.length - starting;
     confirmBox('Load the ' + kw + ' kW starting materials', '<p>Replace the ' + starting + ' starting material' + (starting === 1 ? '' : 's') + ' with the ' + set.length + ' starting materials for a ' + kw + ' kW source?</p><p>Changes you made to starting materials are lost. ' + (own === 1 ? 'The material you added stays.' : own ? 'The ' + own + ' materials you added stay.' : '') + '</p>', 'Replace').then(function (yes) {
       if (!yes) return;
-      var kept = S.cfg.laserMaterials.filter(function (m) { return !/^k(3|6|12)-/.test(m.id); });
+      var kept = S.cfg.laserMaterials.filter(function (m) { return !/^k(1|1_5|3|6|12)-/.test(m.id); });
       S.cfg.laserMaterials = set.map(function (d) { return JSON.parse(JSON.stringify(d)); }).concat(kept);
       if (!S.cfg.laserMaterials.some(function (m) { return m.id === S.cfg.selectedLaserId; })) S.cfg.selectedLaserId = S.cfg.laserMaterials[0].id;
       S.laserDefaults = set;
@@ -3746,9 +3763,13 @@ var CAM = (function () {
     $('pc-af-q0').value = af.qAt0V;
     $('pc-af-q10').value = af.qAt10V;
     var gs = root.querySelectorAll('.pc-gas');
+    var switchOption = function (v) { return '<option value="' + v + '">' + esc(v === 'off' ? 'Not switched by programs' : v === 'manual' ? 'By hand' : v.charAt(0) === 'P' ? 'Aux output ' + v.substring(1) + ' (M64 ' + v + ')' : v === 'M8' ? 'M8 (flood)' : 'M7 (mist)') + '</option>'; };
+    var switches = S.gasSwitches || ['M8', 'M7', 'manual'];
+    $('pc-l-extraction').innerHTML = ['off'].concat(switches.filter(function (v) { return v !== 'manual'; })).map(switchOption).join('');
+    $('pc-l-extraction').value = c.laser.extraction || 'off';
     for (var gi = 0; gi < gs.length; gi++) {
       var sel = gs[gi], g = sel.getAttribute('data-gas');
-      sel.innerHTML = (S.gasSwitches || ['M8', 'M7', 'manual']).map(function (v) { return '<option value="' + v + '">' + esc(v === 'manual' ? 'By hand' : v.charAt(0) === 'P' ? 'Aux output ' + v.substring(1) + ' (M64 ' + v + ')' : v === 'M8' ? 'M8 (flood)' : 'M7 (mist)') + '</option>'; }).join('');
+      sel.innerHTML = switches.map(switchOption).join('');
       sel.value = c.laser.gas[g];
     }
     $('pc-n-machine').value = c.machineName;

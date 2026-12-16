@@ -541,6 +541,24 @@ browser = await chromium.launch();
   await nav(page, 'materials');
   await shot(page, 'laser-materials');
 
+  // 1 and 1.5 kW, air on an aux output, and the extraction on M8.
+  await nav(page, 'devices');
+  for (const [kw, pre, count] of [['1', 'k1-', 17], ['1.5', 'k1_5-', 18]]) {
+    await page.selectOption('#pc-l-kw', kw);
+    await until(() => sim.cfg.laser.sourceKw === Number(kw));
+    await page.click('#pc-l-kwload');
+    await modal(page, true);
+    await until(() => sim.cfg.laserMaterials.length === count + 1);
+    check(kw + ' kW: its set replaces the one before, Copper stays, air materials are there', sim.cfg.laserMaterials.filter((m) => m.id.startsWith(pre)).length === count && sim.cfg.laserMaterials.some((m) => m.group === 'Copper') && sim.cfg.laserMaterials.some((m) => m.group === 'Stainless steel air' && m.gas === 'Air'), sim.cfg.laserMaterials.map((m) => m.id));
+  }
+  check('the extraction starts off and cannot be by hand', await page.$eval('#pc-l-extraction', (e) => e.value === 'off' && !Array.from(e.options).some((o) => o.value === 'manual') && e.options.length === 19));
+  await page.selectOption('#pc-l-extraction', 'M8');
+  await page.selectOption('.pc-gas[data-gas="Air"]', 'P0');
+  await until(() => sim.cfg.laser.extraction === 'M8' && sim.cfg.laser.gas.Air === 'P0');
+  await page.$eval('#pc-l-extraction', (e) => e.scrollIntoView({ block: 'center' }));
+  await shot(page, 'laser-extraction');
+  check('the extraction is saved', sim.settings.laser.extraction === 'M8');
+
   // Consumables.
   sim.job.status = 'running';
   await page.evaluate(() => fetch('/api/server-state').then((r) => r.json()).then((s) => window.postMessage({ type: 'server-state-update', state: s }, '*')));
@@ -809,6 +827,21 @@ browser = await chromium.launch();
         const tables = Array.from(r.querySelectorAll('.pc-table-wrap')).map((t) => t.scrollWidth > t.clientWidth);
         return { pageX: document.documentElement.scrollWidth > window.innerWidth + 1, over: over.slice(0, 5), tables };
       });
+      // Close: in sight at the top right of the window, with nothing over it.
+      const shut = await o.page.evaluate(() => {
+        const c = document.getElementById('pc-close'), b0 = document.getElementById('pc-body');
+        c.scrollIntoView({ block: 'nearest' }); b0.scrollTop = 0;
+        const b = c.getBoundingClientRect(), h = c.parentElement.getBoundingClientRect();
+        const hits = () => document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2) === c;
+        const modal = document.getElementById('pc-modal');
+        const plain = hits();
+        modal.hidden = false;
+        const asked = hits();
+        modal.hidden = true;
+        const other = document.getElementById('pc-go').offsetParent ? document.getElementById('pc-go').getBoundingClientRect().height : b.height;
+        return { plain, asked, right: h.right - b.right < 30, top: b.top - h.top < 30, height: b.height, other };
+      });
+      if (!shut.plain || !shut.asked || !shut.right || !shut.top || shut.height < 44 || Math.abs(shut.height - shut.other) > 1) { all = false; bad.push([w, h, tool, p, 'Close', shut]); }
       if (m.pageX || m.over.length) { all = false; bad.push([w, h, tool, p, m]); }
       if (SHOTS && (w === 390 || w === 1366 || w === 3840)) await shot(o.page, 'size-' + w + 'x' + h + '-' + tool + '-' + p);
     }
@@ -816,7 +849,7 @@ browser = await chromium.launch();
     await close(o);
     }
   }
-  check('every page, plasma and laser, fits from 4K to a small phone, no sideways scrolling, nothing outside the window', all, bad);
+  check('every page, plasma and laser, fits from 4K to a small phone, no sideways scrolling, nothing outside the window, Close always in sight at the top right', all, bad);
 }
 
 await browser.close();

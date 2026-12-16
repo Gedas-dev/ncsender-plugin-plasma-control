@@ -529,7 +529,7 @@ test('small helpers: material groups, durations, shares', () => {
 
 const LASER = ['G21 G90', 'G0 X10 Y10', 'M8', 'M4 S1000', 'G1 X60 Y10 F1900', 'G1 X60 Y60', 'G1 X10 Y60', 'G1 X10 Y10', 'M5', 'M9', 'M30'].join('\n');
 
-test('laser settings: tool, 3/6/12 kW starting sets, head, focus and gas valves load safely; 0.1.0 settings load unchanged', () => {
+test('laser settings: tool, 1/1.5/3/6/12 kW starting sets, head, focus and gas valves load safely; 0.1.0 settings load unchanged', () => {
   const { ctx } = plugin();
   const c = plain(ctx.buildInitialConfig({}));
   assert.strictEqual(c.tool, 'laser', 'a new install opens on the laser (0.3.0)');
@@ -548,7 +548,17 @@ test('laser settings: tool, 3/6/12 kW starting sets, head, focus and gas valves 
   assert.deepStrictEqual([ss10.speed, ss10.gas, ss10.pressure, ss10.nozzle, ss10.focus, ss10.cutHeight], [6500, 'N2', 5, '5.0B', -1, 0.5]);
   const o2 = plain(ctx.laserDefaults(3)).find((m) => m.id === 'k3-mild-steel-o2-20');
   assert.deepStrictEqual([o2.speed, o2.pressure, o2.focus, o2.power], [500, 0.6, 4, 80], 'the 2400 W row keeps 80 % of 3 kW');
-  for (const kw of [3, 6, 12]) for (const m of ctx.laserDefaults(kw)) assert.deepStrictEqual(plain(ctx.sanitizeLaserMaterial(m, 0)), plain(m), m.id);
+  for (const kw of [1, 1.5]) {
+    const set = plain(ctx.buildInitialConfig({ laser: { sourceKw: kw } }));
+    assert.strictEqual(set.laser.sourceKw, kw);
+    assert(set.laserMaterials.every((m) => m.id.startsWith('k' + String(kw).replace('.', '_') + '-')), 'ids are kept as written');
+    for (const metal of ['Mild steel air', 'Stainless steel air', 'Aluminium air']) assert(set.laserMaterials.some((m) => m.group === metal && m.gas === 'Air'), kw + ' ' + metal);
+    for (const m of set.laserMaterials) {
+      const up = plain(ctx.laserDefaults(kw === 1 ? 1.5 : 3)).filter((x) => x.thickness === m.thickness && x.group.split(' ')[0] === m.group.split(' ')[0] && (x.gas === 'O2') === (m.gas === 'O2'));
+      for (const x of up) if (kw === 1.5 || x.gas === m.gas) assert(m.speed <= x.speed, m.id + ' is not faster than ' + x.id);
+    }
+  }
+  for (const kw of [1, 1.5, 3, 6, 12]) for (const m of ctx.laserDefaults(kw)) assert.deepStrictEqual(plain(ctx.sanitizeLaserMaterial(m, 0)), plain(m), m.id);
   for (const raw of [{ tool: 'LASER' }, { laser: 'x' }, { laser: { sourceKw: 5, head: 'trumpf', autofocus: { method: 'laser', port: 99, axis: 'Z' }, gas: { O2: 'M9', N2: 'P99' } } }, { laserMaterials: 'x' }, { laserMaterials: [{ power: 50, speed: 1 }] }]) {
     const k = plain(ctx.buildInitialConfig(raw));
     assert.strictEqual(k.tool, 'laser', 'nonsense tool: a new install, laser');
@@ -566,7 +576,7 @@ test('laser settings: tool, 3/6/12 kW starting sets, head, focus and gas valves 
   // Everything saved by 0.2.0 is kept; the 0.3.0 settings are added, off.
   const OFF = { piercePower: 0, pierceStages: [], laserOnDelay: 0, extraBlow: 0, slowStart: { length: 0, speed: 50 }, slowStop: { length: 0, speed: 50 }, frequency: 0, duty: 100 };
   assert.deepStrictEqual(l.laserMaterials, saved.laserMaterials.map((m) => Object.assign({}, m, OFF)));
-  assert.deepStrictEqual(l.laser, Object.assign({}, saved.laser, { pressureOut: { method: 'off', port: 1, barAt0V: 0, barAt10V: 25, qAt0V: 0, qAt10V: 10 } }));
+  assert.deepStrictEqual(l.laser, Object.assign({}, saved.laser, { extraction: 'off', pressureOut: { method: 'off', port: 1, barAt0V: 0, barAt10V: 25, qAt0V: 0, qAt10V: 10 } }));
   assert.deepStrictEqual(plain(ctx.buildInitialConfig(l)), l, 'what the window saves loads back the same');
   const v010 = { machineName: 'Table', cutterName: 'Cutter', thcName: 'THC', selectedMaterialId: 'ms-6', checkOnLoad: false, noticeOnLoad: true,
     materials: [{ id: 'ms-6', group: 'Mild steel', thickness: 6, amps: 45, pierceHeight: 3.8, pierceDelay: 0.6, cutHeight: 1.5, feed: 1300, kerf: 1.6, cutVolts: null, thc: true }],
@@ -759,6 +769,66 @@ test('window, laser: height control through the plasma plugin, lamps, power and 
   assert.strictEqual(PC.verdict(PC.readiness(Object.assign({}, base, { focusError: 'Focus 30 mm is outside the head\'s range' }))), 'fail');
   assert.strictEqual(PC.verdict(PC.readiness(Object.assign({}, base, { report: Object.assign({}, base.report, { tool: 'plasma' }) }))), 'warn');
   assert(PC.readiness(base).some((c) => c.label === 'Laser and height control'));
+});
+
+test('dry run: M3 and M4 in every spelling grblHAL reads come out; other M codes stay', () => {
+  const { ctx } = plugin();
+  const body = (l) => ctx.dryRunContent(l).split('\n').slice(2).join('\n');
+  for (const l of ['M3 S100', 'M03S100', 'M 3 S100', 'M3.0 S100', 'M4. S100', 'M 4', 'M\t3', 'm 03.00', 'N10M3', 'G1X5M4S100', 'M3M4', 'M8 M 3', 'M+3', 'M 0 4']) {
+    const b = body(l + '\nG1 X10 F100');
+    assert.strictEqual(plain(ctx.validateLaser(b, null, {})).stats.pierces, 0, l + ' => ' + b);
+    assert(!/M[\s+0]*[34](?![\d])/i.test(b), l + ' => ' + b);
+  }
+  for (const [l, want] of [['M64 P0', 'M65 P0'], ['M 64 P1', 'M65 P1'], ['M62.0 P2', 'M63 P2']]) assert.strictEqual(body(l), want);
+  for (const l of ['M30', 'M 30', 'M5', 'M3.1', 'M40', 'M8', 'M65 P3', '(M3 here)', 'G1 X1 ; then M 3', 'G3 X1 I1']) assert.strictEqual(body(l), l);
+  const p = plugin({ program: { text: 'G21\nM[1+2] S100\nG1 X1 F100', stamp: '1' } });
+  const r = plain(p.ctx.onRequest({ action: 'dryRun' }));
+  assert(!r.ok && /works out M codes/.test(r.error), JSON.stringify(r));
+  const c = plugin({ program: { text: 'G21 (M[3])\nM3\nG1 X1 F100 ; M#1', stamp: '1' } });
+  assert.strictEqual(plain(c.ctx.onRequest({ action: 'dryRun' })).ok, true, 'in a comment it does not matter');
+});
+
+test('laser program check: a pierce without beam power in laser mode, and no pierce without the plasma plugin', () => {
+  const { ctx } = plugin();
+  const m = ctx.sanitizeLaserMaterial({ power: 100, speed: 5000, pierceHeight: 3, pierceDelay: 0.2, cutHeight: 0.8, gas: 'Air', thc: true }, 0);
+  const w = (t, o) => plain(ctx.validateLaser('G21 G90\nM64 P0\n' + t + '\nG1 X50 F5000\nM5\nM2', m, Object.assign({ sMax: 1000, laserMode: true, plugin: false, gas: { Air: 'P0' } }, o))).warnings;
+  const dark = /no power during the pierce on line/, none = /No pierce dwell.*The controller has no plasma plugin/;
+  const OLD = 'G0 Z3\nM3 S1000\nG4 P0.2\nG1 Z0.8 F300\nM4 S1000', NEW = OLD.replace('M3', 'G1 F300 M3');
+  assert(w(OLD).some((x) => dark.test(x)), 'a 0.4.0 program');
+  assert.deepStrictEqual(w(NEW), []);
+  assert.deepStrictEqual(w(OLD, { laserMode: false }), [], 'laser mode off: M3 fires in G0 too');
+  assert.deepStrictEqual(w(OLD, { laserMode: null }), [], 'not known: not reported');
+  assert(w('G0 Z3\nG1 F300\nM4 S1000\nG4 P0.2').some((x) => dark.test(x)), 'M4 standing still');
+  assert(w('G0 Z0.8\nM4 S1000').some((x) => none.test(x)));
+  assert.deepStrictEqual(w('G0 Z0.8\nM4 S1000', { plugin: null }), []);
+  assert(w('G0 Z3\nM3 S1000', { plugin: true }).some((x) => dark.test(x)), 'the plasma plugin pierces, but in G0 the beam is off');
+  assert(!w('G0 Z3\nG1 F300\nM3 S1000', { plugin: true }).some((x) => dark.test(x) || none.test(x)));
+  assert(!w(OLD, { plugin: false }).some((x) => none.test(x)));
+});
+
+test('the plasma plugin state the window reports is kept for the check on load; nonsense is not', () => {
+  const p = plugin({ program: { text: 'G21 G90\nM7\nG0 Z0.8\nM4 S1000\nG1 X50 F5000\nM5\nM2', stamp: '1' }, settings: { tool: 'laser' } });
+  p.ctx.buildInitialConfig({ tool: 'laser' });
+  const load = () => { p.ctx.onGcodeProgramLoad('G21 G90\nM7\nG0 Z0.8\nM4 S1000\nG1 X50 F5000\nM5\nM2', { filename: 'a.nc' }, null); return plain(p.ctx.loadUsage()); };
+  assert.strictEqual(load().plugin, null);
+  p.ctx.onRequest({ action: 'check', tool: 'laser', sMax: 1000, laserMode: true, plugin: false });
+  const u = load();
+  assert.strictEqual(u.plugin, false);
+  assert(u.lastCheck.report.warnings.some((x) => /no plasma plugin/.test(x)));
+  p.ctx.onRequest({ action: 'check', tool: 'laser', plugin: 'yes' });
+  assert.strictEqual(load().plugin, false);
+});
+
+test('buttons: Close is a standard button, last in the top bar, above a question; no button is taller', () => {
+  const head = /<header class="pc-head"[\s\S]*?<\/header>|<div class="pc-head"[\s\S]*?id="pc-close"[\s\S]*?<\/div>/.exec(HTML)[0];
+  const buttons = head.match(/<button[^>]*>/g);
+  assert(/class="pc-btn pc-close" id="pc-close"/.test(buttons[buttons.length - 1]), 'Close is the last button of the top bar');
+  assert.strictEqual(HTML.match(/id="pc-close"/g).length, 1);
+  const css = HTML.slice(0, HTML.indexOf('</style>'));
+  for (const rule of css.match(/\.pc-close[^{]*\{[^}]*\}/g)) assert(!/height|padding|font/.test(rule), 'no size of its own: ' + rule);
+  const z = (sel) => +new RegExp('\\' + sel + ' \\{[^}]*z-index: (\\d+)').exec(css)[1];
+  assert(z('.pc-close') > z('.pc-modal'), 'a question does not cover Close');
+  for (const sel of ['.pc-btn', '.pc-go']) { const rule = new RegExp('\\n  \\' + sel + ' \\{[^}]*\\}').exec(css)[0]; assert(/min-height: 44px; padding: 10px 16px/.test(rule) && /font-size: 0\.92rem/.test(rule), rule); }
 });
 
 console.log('\n' + passed + ' tests passed' + (process.exitCode ? ', some failed' : ''));

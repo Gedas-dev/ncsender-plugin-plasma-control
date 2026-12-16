@@ -16,7 +16,7 @@
  * starts a job.
  */
 
-var PC_VERSION = '0.4.0';
+var PC_VERSION = '0.5.0';
 var STORAGE_VERSION = 1;
 var HISTORY_MAX = 20;
 var DRY_RUN_HEADER = '(Plasma & Laser Control dry run: torch and laser commands removed)';
@@ -39,14 +39,57 @@ var DEFAULT_MATERIALS = [
   { id: 'ms-12', group: 'Mild steel', thickness: 12, amps: 50, pierceHeight: 4.5, pierceDelay: 1.2, cutHeight: 1.5, feed: 500, kerf: 1.9, cutVolts: null, thc: true }
 ];
 
-// Starting points for a 3, 6 or 12 kW fiber laser cutting metal, from the
+// Starting points for a 1, 1.5, 3, 6 or 12 kW fiber laser cutting metal, from the
 // published Raycus / IPG cutting tables for those powers: speed (the slower
 // end of each published range), gas, pressure, nozzle, focus and cut height.
 // Rows the tables give at lower power (2400 W at 3 kW) keep that power.
 // Pierce height and pierce delay are not in the tables: they follow the rule
 // in pierceFor() and must be tuned on test cuts. power is a share of $30.
 // Row: [group, gas, thickness, speed m/min, bar, nozzle, focus, cut height, power %]
+// The 1 and 1.5 kW rows follow published cutting tables for a Raycus RFL-C1000
+// and RFL-C1500S, which give no focus: those are the 3 kW ones. They have no
+// air rows either. Those use the nitrogen speed and pressure, or the slower
+// end of a published air range for that power where that is lower.
 var LASER_TABLES = {
+  1: [
+    ['Mild steel air', 'Air', 1, 12, 10, '1.5S', 0, 0.6, 100],
+    ['Mild steel N2', 'N2', 1, 18, 10, '1.5S', 0, 0.6, 100],
+    ['Mild steel O2', 'O2', 3, 3, 0.6, '1.0D', 4, 1, 100],
+    ['Mild steel O2', 'O2', 8, 1.1, 0.6, '1.5D', 4, 1, 100],
+    ['Mild steel O2', 'O2', 10, 0.8, 0.6, '2.5D', 4, 1, 100],
+    ['Stainless steel air', 'Air', 1, 18, 12, '1.5S', 0, 0.6, 100],
+    ['Stainless steel air', 'Air', 2, 6, 14, '2.0S', 0, 0.5, 100],
+    ['Stainless steel air', 'Air', 3, 3, 16, '3.0S', -0.5, 0.5, 100],
+    ['Stainless steel N2', 'N2', 1, 20, 12, '1.5S', 0, 0.6, 100],
+    ['Stainless steel N2', 'N2', 2, 6, 14, '2.0S', 0, 0.5, 100],
+    ['Stainless steel N2', 'N2', 3, 3, 16, '3.0S', -0.5, 0.5, 100],
+    ['Aluminium air', 'Air', 1, 18, 12, '1.5S', 0, 0.6, 100],
+    ['Aluminium air', 'Air', 2, 5, 14, '2.0S', 0, 0.5, 100],
+    ['Aluminium air', 'Air', 3, 1.5, 16, '3.0S', -1, 0.5, 100],
+    ['Aluminium N2', 'N2', 1, 18, 12, '1.5S', 0, 0.6, 100],
+    ['Aluminium N2', 'N2', 2, 5, 14, '2.0S', 0, 0.5, 100],
+    ['Aluminium N2', 'N2', 3, 1.5, 16, '3.0S', -1, 0.5, 100]
+  ],
+  1.5: [
+    ['Mild steel air', 'Air', 1, 15, 12, '1.5S', 0, 0.5, 100],
+    ['Mild steel N2', 'N2', 1, 22, 12, '1.5S', 0, 0.5, 100],
+    ['Mild steel O2', 'O2', 3, 3.6, 0.6, '1.0D', 4, 1, 100],
+    ['Mild steel O2', 'O2', 8, 1.2, 0.6, '1.5D', 4, 1, 100],
+    ['Mild steel O2', 'O2', 10, 1, 0.6, '2.0D', 4, 1, 100],
+    ['Mild steel O2', 'O2', 12, 0.8, 0.6, '2.5D', 4, 1, 100],
+    ['Stainless steel air', 'Air', 1, 18, 12, '1.5S', 0, 0.5, 100],
+    ['Stainless steel air', 'Air', 2, 8, 14, '2.0S', 0, 0.5, 100],
+    ['Stainless steel air', 'Air', 3, 4.5, 16, '2.5S', -0.5, 0.5, 100],
+    ['Stainless steel N2', 'N2', 1, 25, 12, '1.5S', 0, 0.5, 100],
+    ['Stainless steel N2', 'N2', 2, 8, 14, '2.0S', 0, 0.5, 100],
+    ['Stainless steel N2', 'N2', 3, 4.5, 16, '2.5S', -0.5, 0.5, 100],
+    ['Aluminium air', 'Air', 1, 18, 12, '1.5S', 0, 0.5, 100],
+    ['Aluminium air', 'Air', 2, 6, 14, '2.0S', 0, 0.5, 100],
+    ['Aluminium air', 'Air', 3, 2.5, 15, '2.5S', -1, 0.5, 100],
+    ['Aluminium N2', 'N2', 1, 18, 12, '1.5S', 0, 0.5, 100],
+    ['Aluminium N2', 'N2', 2, 6, 14, '2.0S', 0, 0.5, 100],
+    ['Aluminium N2', 'N2', 3, 2.5, 15, '2.5S', -1, 0.5, 100]
+  ],
   3: [
     ['Mild steel N2/air', 'N2', 1, 28, 10, '1.5S', 0, 1, 100],
     ['Mild steel N2/air', 'N2', 2, 16, 10, '2.0S', 0, 0.5, 100],
@@ -108,7 +151,7 @@ var LASER_TABLES = {
     ['Aluminium', 'N2', 12, 2, 16, '5.0B', -5, 0.5, 100]
   ]
 };
-var LASER_POWERS = [3, 6, 12];
+var LASER_POWERS = [1, 1.5, 3, 6, 12];
 
 // Pierce height and delay grow with thickness; the tables do not give them.
 function pierceFor(t) {
@@ -125,7 +168,7 @@ function laserDefaults(kw) {
     var r = rows[i];
     var pierce = pierceFor(r[2]);
     out.push({
-      id: 'k' + kw + '-' + r[0].toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-' + r[2],
+      id: 'k' + String(kw).replace('.', '_') + '-' + r[0].toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-' + r[2],
       group: r[0], thickness: r[2], power: r[8], speed: Math.round(r[3] * 1000), gas: r[1], pressure: r[4], nozzle: r[5], focus: r[6],
       cutHeight: r[7], pierceHeight: pierce.height, pierceDelay: pierce.delay, kerf: 0, thc: true, mode: 'M4'
     });
@@ -146,6 +189,8 @@ var FOCUS_AXES = ['A', 'B', 'C', 'U', 'V', 'W'];
 // How each gas is switched: M8 (flood), M7 (mist), an aux output P0-P15
 // (M64/M65), or by hand.
 var GAS_SWITCHES = ['M8', 'M7', 'manual', 'P0', 'P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8', 'P9', 'P10', 'P11', 'P12', 'P13', 'P14', 'P15'];
+var EXTRACTION_SWITCHES = ['off'];
+for (var gsi = 0; gsi < GAS_SWITCHES.length; gsi++) if (GAS_SWITCHES[gsi] !== 'manual') EXTRACTION_SWITCHES.push(GAS_SWITCHES[gsi]);
 var DEFAULT_GAS = { O2: 'M8', N2: 'M7', Air: 'M7' };
 
 var CFG = null;
@@ -334,6 +379,8 @@ function sanitizeLaserConfig(rawLaser) {
     probeOffset: num(laser.probeOffset, 0, 0, 50),
     retract: num(laser.retract, 5, 1, 100),
     gas: gas,
+    // Fume extraction switched by programs made on the Program page. Off by default.
+    extraction: EXTRACTION_SWITCHES.indexOf(laser.extraction) >= 0 ? laser.extraction : 'off',
     // A proportional gas valve on a 0-10 V input, set by M67/M68. Off by default.
     pressureOut: sanitizePressureOut(laser.pressureOut)
   };
@@ -677,8 +724,8 @@ function validateProgram(content, material) {
   if (comp.count) report.errors.push('Cutter compensation (G41/G42) on line ' + lineNumbers(comp) + ': grblHAL does not support it. Apply the kerf in your CAM program instead.');
   if (m4.count) report.warnings.push('M4 on line ' + lineNumbers(m4) + ': grblHAL\'s plasma plugin expects M3 to fire the torch.');
   if (m6.count) report.warnings.push('Tool change (M6) on line ' + lineNumbers(m6) + ': a plasma program should not ask for a tool change.');
-  if (upperMaterial.count) report.warnings.push('Material line on line ' + lineNumbers(upperMaterial) + ' will be ignored: ncSender sends it in capitals and grblHAL only reads a lower-case "o=". Use Prepare cut in Plasma Control instead, or put the material name in square brackets, as in na=[Mild steel].');
-  if (m190.count) report.info.push('The program picks its own material with M190 on line ' + lineNumbers(m190) + '. That material replaces the one sent from Plasma Control, and it must exist on the controller.');
+  if (upperMaterial.count) report.warnings.push('Material line on line ' + lineNumbers(upperMaterial) + ' will be ignored: ncSender sends it in capitals and grblHAL only reads a lower-case "o=". Use Prepare plasma cut instead, or put the material name in square brackets, as in na=[Mild steel].');
+  if (m190.count) report.info.push('The program picks its own material with M190 on line ' + lineNumbers(m190) + '. That material replaces the one sent from Plasma & Laser Control, and it must exist on the controller.');
   if (auxOn.count) report.warnings.push('Aux output switched on (M62/M64) on line ' + lineNumbers(auxOn) + '. If your torch is wired to an aux output, a dry run switches it off instead.');
   if (zDuringCut.count) report.warnings.push('Z moves while the torch is on, on line ' + lineNumbers(zDuringCut) + '. With torch height control on, the controller moves Z too.');
   if (!ended && !report.dryRunCopy) report.info.push('The program has no M2 or M30 at the end.');
@@ -708,6 +755,8 @@ function validateLaser(content, material, opts) {
   opts = opts || {};
   var sMax = typeof opts.sMax === 'number' && opts.sMax > 0 ? opts.sMax : null;
   var laserMode = opts.laserMode === true || opts.laserMode === false ? opts.laserMode : null;
+  // Whether the controller has grblHAL's plasma plugin, which pierces itself.
+  var plugin = opts.plugin === true || opts.plugin === false ? opts.plugin : null;
   var gasMap = opts.gas && typeof opts.gas === 'object' ? opts.gas : DEFAULT_GAS;
   var gasSw = material ? (GAS_SWITCHES.indexOf(gasMap[material.gas]) >= 0 ? gasMap[material.gas] : DEFAULT_GAS[material.gas]) : 'manual';
   var report = { ok: true, errors: [], warnings: [], info: [], stats: { lines: 0, pierces: 0, cutLengthMm: 0, units: 'mm', cutFeed: null, power: null }, dryRunCopy: false, tool: 'laser' };
@@ -718,11 +767,19 @@ function validateLaser(content, material, opts) {
   }
   report.dryRunCopy = isDryRunCopy(content);
   var m3Line = 0, m3Hit = false, constant = false, poweredSincePierce = false;
-  var comp = newHits(), m3 = newHits(), m6 = newHits(), zDuringCut = newHits(), noGas = newHits(), overS = newHits(), zeroS = newHits(), rapidOn = newHits(), noDwell = newHits(), upperMaterial = newHits(), m190 = newHits();
+  var comp = newHits(), m3 = newHits(), m6 = newHits(), zDuringCut = newHits(), noGas = newHits(), overS = newHits(), zeroS = newHits(), rapidOn = newHits(), noDwell = newHits(), dark = newHits(), upperMaterial = newHits(), m190 = newHits();
   var hasMotion = false, sawInch = false, ended = false, lines = 0, starts = 0, cut = 0;
   var feeds = [], feedLens = [], powers = [], powerLens = [];
   var wasOn = false, piercing = false, dwelled = false, cutSincePierce = false;
-  var wantDwell = !!(material && !material.thc && material.pierceDelay > 0);
+  // Height control needs the plasma plugin: without it the program pierces.
+  var wantDwell = !!(material && material.pierceDelay > 0 && (!material.thc || plugin === false));
+  var litDwell = false, darkLine = 0;
+  // In laser mode grblHAL gives the laser no power while the motion mode is
+  // G0, also standing still after M3, and none with M4 while standing still.
+  function startedDark() {
+    if (laserMode === true && darkLine && !litDwell) hit(dark, darkLine);
+    darkLine = 0;
+  }
   function tally(keys, lens, key, len) {
     var at = -1;
     for (var n = 0; n < keys.length; n++) if (keys[n] === key) { at = n; break; }
@@ -740,8 +797,14 @@ function validateLaser(content, material, opts) {
     if (ev.m4) constant = false;
     if (ev.m6) hit(m6, ev.line);
     if (st.inch) sawInch = true;
-    if (ev.torchOn && !wasOn) { starts++; piercing = true; dwelled = false; cutSincePierce = false; poweredSincePierce = false; }
-    if (ev.dwell && st.torch) dwelled = true;
+    if (ev.torchOn && !wasOn) { starts++; piercing = true; dwelled = false; litDwell = false; darkLine = 0; cutSincePierce = false; poweredSincePierce = false; if (plugin === true && st.motion === 0) darkLine = ev.line; }
+    if (ev.dwell && st.torch) {
+      dwelled = true;
+      if (piercing) {
+        if (constant && st.motion !== 0) litDwell = true;
+        else if (!darkLine) darkLine = ev.line;
+      }
+    }
     if (ev.programEnd) ended = true;
     if (ev.sWord && sMax !== null && st.s > sMax + 1e-6) hit(overS, ev.line);
     if (ev.moved) {
@@ -752,6 +815,7 @@ function validateLaser(content, material, opts) {
         var len = moveLength(st.motion, ev) * (st.inch ? 25.4 : 1);
         if (xy) {
           if (piercing && wantDwell && !dwelled) hit(noDwell, ev.line);
+          if (piercing) startedDark();
           piercing = false;
           cut += len;
           if (st.feed > 0) tally(feeds, feedLens, Math.round(st.feed * (st.inch ? 25.4 : 1)), len);
@@ -794,7 +858,8 @@ function validateLaser(content, material, opts) {
   if (comp.count) report.errors.push('Cutter compensation (G41/G42) on line ' + lineNumbers(comp) + ': grblHAL does not support it. Apply the kerf in your CAM program instead.');
   if (overS.count) report.errors.push('S above the controller\'s highest value ($30 = ' + fmt(sMax) + ') on line ' + lineNumbers(overS) + '. The laser runs at full power there, whatever the program meant.');
   if (rapidOn.count) report.errors.push('Rapid moves (G0) with the laser on, on line ' + lineNumbers(rapidOn) + ', and laser mode is off ($32 = 0): the beam stays on during them and cuts across the sheet. Switch the laser off (M5) before each rapid move.');
-  if (noDwell.count && !dry) report.warnings.push('No pierce dwell (G4) before cutting on line ' + lineNumbers(noDwell) + '. Height control is off for this material, so the program has to pierce: hold for about ' + fmt(material.pierceDelay) + ' s after switching the laser on.');
+  if (noDwell.count && !dry) report.warnings.push('No pierce dwell (G4) before cutting on line ' + lineNumbers(noDwell) + '. ' + (material.thc ? 'The controller has no plasma plugin' : 'Height control is off for this material') + ', so the program has to pierce: hold for about ' + fmt(material.pierceDelay) + ' s after switching the laser on.');
+  if (dark.count && !dry) report.warnings.push('The laser gives no power during the pierce on line ' + lineNumbers(dark) + '. In laser mode ($32 = 1) grblHAL keeps the beam off after a rapid move (G0), and with M4 while the head stands still. Pierce with M3 on a line with G1 and a feed, as in G1 F300 M3 S1000. Programs made on the Program page by version 0.4.0 or older need making again.');
   // A program made by the Program page with the plasma plugin uses M3 on
   // purpose and says so in a comment.
   if (m3.count && material && material.mode === 'M4' && !dry && content.indexOf(M3_FOR_PLUGIN) < 0) report.warnings.push('M3 (constant power) on line ' + lineNumbers(m3) + '. The material is set to M4 (dynamic power), which lowers the power as the machine slows in corners.');
@@ -826,7 +891,7 @@ function gasName(g) { return g === 'O2' ? 'oxygen' : g === 'N2' ? 'nitrogen' : '
 function checkProgram(content, cfg, opts) {
   if (cfg && cfg.tool === 'laser') {
     var lm = opts && opts.materialId ? findLaserMaterial(cfg, opts.materialId) : selectedLaserMaterial(cfg);
-    return validateLaser(content, lm, { sMax: opts && opts.sMax, laserMode: opts ? opts.laserMode : null, gas: cfg.laser ? cfg.laser.gas : null });
+    return validateLaser(content, lm, { sMax: opts && opts.sMax, laserMode: opts ? opts.laserMode : null, plugin: opts ? opts.plugin : null, gas: cfg.laser ? cfg.laser.gas : null });
   }
   var pm = opts && opts.materialId ? findMaterial(cfg, opts.materialId) : selectedMaterial(cfg);
   var r = validateProgram(content, pm);
@@ -863,14 +928,31 @@ function laserMaterialLine(m) {
 // M3/M4 come out; an aux output switched on (M62/M64) is switched off
 // instead (M63/M65), so its P word still belongs to a command. Comments are
 // matched first and handed back as they are. One pass over the program.
+// grblHAL drops spaces and reads the number as a value, so "M 3", "M03" and
+// "M3.0" are all M3. Two of them with nothing between ("M3M4") take a second pass.
+var ON_CODES = /\([^)\r\n]*\)?|;[^\r\n]*|(^|[^A-Za-z])[Mm][ \t+0]*(62|64|3|4)(?:\.0*)?(?![0-9.])/gm;
+var ON_CODE_PAIR = /[Mm][ \t+0]*(?:62|64|3|4)(?:\.0*)?[Mm]/;
+// An M code worked out while the program runs (M[...] or M#1) could be M3.
+var M_EXPRESSION = /(?:^|[^A-Za-z])[Mm][ \t]*[\[#]/;
+
+function switchedOff(all, before, code) {
+  if (code === undefined) return all;
+  if (code === '62') return before + 'M63';
+  if (code === '64') return before + 'M65';
+  return before + ' ';
+}
+
 function dryRunContent(content) {
-  var body = content.replace(/\([^)\r\n]*\)?|;[^\r\n]*|(^|[^A-Za-z])[Mm]0*(62|64|3|4)(?![0-9.])/gm, function (all, before, code) {
-    if (code === undefined) return all;
-    if (code === '62') return before + 'M63';
-    if (code === '64') return before + 'M65';
-    return before + ' ';
-  });
+  var body = content.replace(ON_CODES, switchedOff);
+  if (ON_CODE_PAIR.test(content)) body = body.replace(ON_CODES, switchedOff);
   return DRY_RUN_HEADER + '\nM5\n' + body;
+}
+
+function hasCalculatedM(content) {
+  if (!M_EXPRESSION.test(content)) return false;
+  var lines = content.split('\n');
+  for (var i = 0; i < lines.length; i++) if (M_EXPRESSION.test(lines[i].replace(/\([^)]*\)?|;.*/g, ''))) return true;
+  return false;
 }
 
 // ---------- consumables ----------
@@ -881,7 +963,7 @@ function blankUsage() {
     var k = CONSUMABLE_KEYS[i];
     c[k] = { pierces: 0, arcSec: 0, replacedAt: null, limitPierces: DEFAULT_LIMITS[k].pierces, limitArcMin: DEFAULT_LIMITS[k].arcMin, warned: false };
   }
-  return { v: STORAGE_VERSION, total: { pierces: 0, arcSec: 0, jobs: 0 }, laserTotal: { sec: 0, jobs: 0 }, consumables: c, history: [], lastCheck: null, sMax: null, laserMode: null };
+  return { v: STORAGE_VERSION, total: { pierces: 0, arcSec: 0, jobs: 0 }, laserTotal: { sec: 0, jobs: 0 }, consumables: c, history: [], lastCheck: null, sMax: null, laserMode: null, plugin: null };
 }
 
 function loadUsage() {
@@ -920,6 +1002,7 @@ function loadUsage() {
   if (u.lastCheck && typeof u.lastCheck === 'object') base.lastCheck = u.lastCheck;
   base.sMax = num(u.sMax, null, 1, 1000000);
   base.laserMode = u.laserMode === true || u.laserMode === false ? u.laserMode : null;
+  base.plugin = u.plugin === true || u.plugin === false ? u.plugin : null;
   return base;
 }
 
@@ -987,7 +1070,7 @@ function onGcodeProgramLoad(content, context, settings) {
     var cfg = settings || CFG || buildInitialConfig({});
     if (!cfg.checkOnLoad) return content;
     var u = loadUsage();
-    var report = checkProgram(content, cfg, { sMax: u.sMax, laserMode: u.laserMode });
+    var report = checkProgram(content, cfg, { sMax: u.sMax, laserMode: u.laserMode, plugin: u.plugin });
     var file = context && context.filename ? String(context.filename) : '';
     u.lastCheck = { at: Date.now(), file: text(file, '', 120), report: report };
     saveUsage(u);
@@ -1035,7 +1118,7 @@ function handleRequest(p) {
   var u;
   if (action === 'hello') {
     u = loadUsage();
-    return { ok: true, version: PC_VERSION, config: cfg, defaults: plasmaDefaults(), laserDefaults: laserDefaults(cfg.laser.sourceKw), laserSets: { 3: laserDefaults(3), 6: laserDefaults(6), 12: laserDefaults(12) }, gasSwitches: GAS_SWITCHES, usage: publicUsage(u), lastCheck: u.lastCheck };
+    return { ok: true, version: PC_VERSION, config: cfg, defaults: plasmaDefaults(), laserDefaults: laserDefaults(cfg.laser.sourceKw), laserSets: { 1: laserDefaults(1), '1.5': laserDefaults(1.5), 3: laserDefaults(3), 6: laserDefaults(6), 12: laserDefaults(12) }, gasSwitches: GAS_SWITCHES, usage: publicUsage(u), lastCheck: u.lastCheck };
   }
   if (action === 'check') {
     var prog = pluginContext.getProgram();
@@ -1043,6 +1126,7 @@ function handleRequest(p) {
     var sMax = num(p.sMax, null, 1, 1000000);
     if (sMax !== null) u.sMax = sMax;
     if (p.laserMode === true || p.laserMode === false) u.laserMode = p.laserMode;
+    if (p.plugin === true || p.plugin === false) u.plugin = p.plugin;
     if (!prog || typeof prog.text !== 'string') { saveUsage(u); return { ok: true, report: null }; }
     var tool = p.tool === 'laser' || p.tool === 'plasma' ? p.tool : cfg.tool;
     // The window sends the material and laser settings it shows, so a check
@@ -1055,7 +1139,7 @@ function handleRequest(p) {
       p.materialId = sent.id;
     }
     if (tool === 'laser' && p.laser && typeof p.laser === 'object') view.laser = sanitizeLaserConfig(p.laser);
-    var report = checkProgram(prog.text, view, { materialId: p.materialId ? String(p.materialId) : '', sMax: u.sMax, laserMode: u.laserMode });
+    var report = checkProgram(prog.text, view, { materialId: p.materialId ? String(p.materialId) : '', sMax: u.sMax, laserMode: u.laserMode, plugin: u.plugin });
     u.lastCheck = { at: Date.now(), file: (u.lastCheck && u.lastCheck.file) || '', report: report };
     saveUsage(u);
     return { ok: true, report: report, stamp: prog.stamp };
@@ -1076,6 +1160,7 @@ function handleRequest(p) {
     var pr = pluginContext.getProgram();
     if (!pr || typeof pr.text !== 'string') return { ok: false, error: 'No program is loaded.' };
     if (isDryRunCopy(pr.text)) return { ok: false, error: 'The loaded program is already a dry-run copy.' };
+    if (hasCalculatedM(pr.text)) return { ok: false, error: 'The program works out M codes while it runs (M[...] or M#), so the torch and laser commands cannot all be found. No dry-run copy was made.' };
     return { ok: true, content: dryRunContent(pr.text) };
   }
   if (action === 'replaced') {

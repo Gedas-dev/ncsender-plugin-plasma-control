@@ -1,6 +1,6 @@
-**Plasma & Laser Control 0.4.0: plasma programs from DXF**
-• The **Program** page now makes **plasma** programs too: kerf, arc lead-ins, holes before parts, copies and a preview, loaded straight into ncSender
-• **Plasma program settings**: slow start and slower cutting of small holes, for rounder holes
-• Plasma and laser keep their own Program page settings
-• Fix: the head now lifts after every cut before moving on
-Tested in simulation so far. Reports welcome.
+**Plasma & Laser Control 0.5.0: 1 and 1.5 kW lasers, and air cutting**
+• Starting materials for **1 and 1.5 kW** fiber lasers, with **compressed air** for thin steel, stainless and aluminium
+• Programs can switch your **fume extraction** on and off
+• Fix: the laser now has its power during the **pierce**. Please make your laser programs again with this version
+• Fix: the dry run takes out every way of writing the laser and torch commands
+Reports welcome.

@@ -334,7 +334,7 @@ test('program: power, speed, slow start and stop, micro-joints (outside only unl
 test('program: pierce with and without the plasma plugin, pierce steps, laser-on delay, extra blow, gas on M8, M7, aux or by hand', () => {
   const one = make(dxf(SQ(0, 0, 20)), { kerf: 0 }, mat({ piercePower: 50, laserOnDelay: 0.2, extraBlow: 1.5 }), { plugin: false, gasSwitch: 'P3' });
   const t = one.out.text;
-  assert(/^M64 P3\nG4 P1.5\nG0 Z4\nM3 S500\nG4 P0.8\nG1 Z0.8 F300\nM4 S800\nG4 P0.2$/m.test(t), t);
+  assert(/^M64 P3\nG4 P1.5\nG0 Z4\nG1 F300 M3 S500\nG4 P0.8\nG1 Z0.8 F300\nS800\nG4 P0.2\nM4 S800$/m.test(t), t);
   assert(/^M65 P3$/m.test(t));
   const plug = make(dxf(SQ(0, 0, 20)), { kerf: 0 }, mat(), { plugin: true, materialLine: PC.laserLine(MAT, 4, 0.8), gasSwitch: 'M7' });
   const pt = plug.out.text;
@@ -348,7 +348,7 @@ test('program: pierce with and without the plasma plugin, pierce steps, laser-on
   assert(!/^M[789]$|M6[45]/m.test(hand), 'gas by hand: no gas codes');
   const steps = mat({ thc: false, pierceStages: [{ height: 6, time: 0.5, power: 40, pressure: 0.8, focus: 4 }, { height: 4, time: 0.3, power: 70, pressure: 0.6, focus: 3 }] });
   const st = make(dxf(SQ(0, 0, 20)), { kerf: 0 }, steps, { focus: (mm) => PC.focusLine({ method: 'analog', port: 2, mmAt0V: -10, mmAt10V: 10, qAt0V: 0, qAt10V: 1000 }, mm), pressure: (bar) => PC.pressureLine({ method: 'analog', port: 3, barAt0V: 0, barAt10V: 25, qAt0V: 0, qAt10V: 1000 }, bar) }).out.text;
-  assert(/^M68 E2 Q700\nM68 E3 Q32\nM8\nG0 Z6\nM3 S400\nG4 P0.5\nG1 Z4 F300\nM68 E2 Q650\nM68 E3 Q24\nS700\nG4 P0.3\nG1 Z0.8 F300\nM68 E2 Q650\nM68 E3 Q24\nM4 S800$/m.test(st) || /^M68 E2 Q700\nM68 E3 Q32\nM8\nG0 Z6\nM3 S400\nG4 P0.5\nG1 Z4 F300\nM68 E2 Q650\nM68 E3 Q24\nS700\nG4 P0.3\nG1 Z0.8 F300\nM4 S800$/m.test(st), st.split('\n').slice(0, 30).join('\n'));
+  assert(/^M68 E2 Q700\nM68 E3 Q32\nM8\nG0 Z6\nG1 F300 M3 S400\nG4 P0.5\nG1 Z4 F300\nM68 E2 Q650\nM68 E3 Q24\nS700\nG4 P0.3\nG1 Z0.8 F300\nM68 E2 Q650\nM68 E3 Q24\nM4 S800$/m.test(st) || /^M68 E2 Q700\nM68 E3 Q32\nM8\nG0 Z6\nG1 F300 M3 S400\nG4 P0.5\nG1 Z4 F300\nM68 E2 Q650\nM68 E3 Q24\nS700\nG4 P0.3\nG1 Z0.8 F300\nM4 S800$/m.test(st), st.split('\n').slice(0, 30).join('\n'));
 });
 
 test('program: auto focus on an axis moves with G1 while the beam is on; a focus or pressure out of range makes no program', () => {
@@ -410,7 +410,7 @@ test('settings: 0.2.0 laser materials load with every layer setting off; program
   assert.deepStrictEqual(jm.pierceStages, [{ height: 3, time: 1, power: 50, pressure: null, focus: null }, { height: 1, time: 0, power: 10, pressure: null, focus: null }, { height: 1, time: 0, power: 10, pressure: null, focus: null }], 'bad steps dropped, three at most');
   assert.deepStrictEqual(jm.slowStart, { length: 0, speed: 50 });
   assert.strictEqual(jm.duty, 100);
-  for (const set of [3, 6, 12]) for (const d of plain(P.laserDefaults(set))) assert.deepStrictEqual([d.pierceStages, d.slowStart, d.laserOnDelay], [[], { length: 0, speed: 50 }, 0], 'starting materials have the layer settings off');
+  for (const set of [1, 1.5, 3, 6, 12]) for (const d of plain(P.laserDefaults(set))) assert.deepStrictEqual([d.pierceStages, d.slowStart, d.laserOnDelay], [[], { length: 0, speed: 50 }, 0], 'starting materials have the layer settings off');
 });
 
 // ---------- plasma ----------
@@ -482,5 +482,75 @@ test('speed: a drawing of 2,000 holes is read, planned and made in a few seconds
   fs.writeFileSync(path.join(ROOT, 'tests', 'jint', 'made-program.nc'), heavy.out.text);
   assert(heavy.out.text.split('\n').length < 40000, 'under the plugin\'s line limit: ' + heavy.out.text.split('\n').length);
 });
+
+// ---------- what the laser really gives ----------
+
+// grblHAL in laser mode ($32 = 1), from gcode.c: the laser has no power while
+// the motion mode is G0, also standing still after M3, and none with M4 while
+// standing still. Returns the beam power (S) during every dwell with the laser on.
+function dwellPower(text) {
+  let motion = 0, s = 0, spindle = 5, held = 0;
+  const out = [];
+  for (const raw of text.split('\n')) {
+    const l = raw.replace(/\([^)]*\)/g, '');
+    const g = /G([0123])(?!\d)/.exec(l), sw = /S([\d.]+)/.exec(l), m = /M([345])(?!\d)/.exec(l);
+    const before = motion, s0 = s;
+    if (g) motion = +g[1];
+    if (sw) s = +sw[1];
+    if (spindle !== 5 && (s !== s0 || /[XYZ]/.test(l) || (motion > 0) !== (before > 0))) held = motion > 0 && spindle === 3 ? s : 0;
+    if (m) { spindle = +m[1]; held = motion > 0 && spindle === 3 ? s : 0; }
+    const d = /G4 P([\d.]+)/.exec(l);
+    if (d && spindle !== 5) out.push([+d[1], held]);
+  }
+  return out;
+}
+
+test('pierce: in laser mode the beam has its power during every pierce step and the laser-on delay', () => {
+  assert.deepStrictEqual(dwellPower('G0 Z4\nM3 S500\nG4 P1\nG1 Z1 F300\nG4 P2\nM4 S500\nG4 P3'), [[1, 0], [2, 500], [3, 0]], 'the model: no power after G0 or in M4 at a standstill');
+  const steps = mat({ thc: false, laserOnDelay: 0.2, pierceStages: [{ height: 4, time: 0.5, power: 40 }, { height: 4, time: 0.3, power: 70 }] });
+  for (const mode of ['M3', 'M4']) {
+    const one = make(dxf(SQ(0, 0, 20)), { kerf: 0 }, mat({ thc: false, mode, piercePower: 50 })).out.text;
+    assert.deepStrictEqual(dwellPower(one), [[0.8, 500]], mode);
+    const t = make(dxf([...SQ(0, 0, 20), ...SQ(40, 0, 20)]), { kerf: 0 }, Object.assign({}, steps, { mode })).out.text;
+    const want = [[0.5, 400], [0.3, 700], [0.2, mode === 'M4' ? 800 : 700]];
+    assert.deepStrictEqual(dwellPower(t), want.concat(want), mode);
+    assert.strictEqual(replay(t).rapidsOn.length, 0);
+  }
+  // With the plasma plugin the controller pierces: M3 must come in G1.
+  const plug = make(dxf(SQ(0, 0, 20)), { kerf: 0 }, mat(), { plugin: true, materialLine: PC.laserLine(MAT, 4, 0.8) }).out.text;
+  assert(/^G0 Z4\nG1 F300 M3 S800$/m.test(plug), plug);
+});
+
+test('extraction: on before the first move, off at the end; never on the gas output; off by default', () => {
+  const x = (g, m) => make(dxf(SQ(0, 0, 20)), { kerf: 0 }, m || mat(), g).out.text;
+  assert(!/M[789]\b/.test(x({ gasSwitch: 'P0' })), 'off by default');
+  const t = x({ gasSwitch: 'P0', extraction: 'M8' });
+  assert(t.indexOf('\nM8\n') > 0 && t.indexOf('\nM8\n') < t.indexOf('G0 Z'), t);
+  assert(/M65 P0\nM9\nG0 Z/.test(t), t);
+  assert.strictEqual((x({ gasSwitch: 'M7', extraction: 'M8' }).match(/^M9$/gm) || []).length, 1, 'one M9 ends both');
+  assert(/M9\nM65 P2\nG0 Z/.test(x({ gasSwitch: 'M7', extraction: 'P2' })));
+  const cfg = plain(P.buildInitialConfig({ tool: 'laser', laser: { extraction: 'M8', gas: { O2: 'M8', Air: 'P0' } } }));
+  assert.strictEqual(PC.programSetup(cfg, mat({ gas: 'Air' }), { plugin: false }, 'x', 'laser').g.extraction, 'M8');
+  assert(/both switched by M8/.test(PC.programSetup(cfg, mat({ gas: 'O2' }), { plugin: false }, 'x', 'laser').error));
+  assert.strictEqual(plain(P.buildInitialConfig({ laser: {} })).laser.extraction, 'off');
+  for (const bad of ['manual', 'M9', 'P16', 5, null]) assert.strictEqual(plain(P.buildInitialConfig({ laser: { extraction: bad } })).laser.extraction, 'off');
+  const plasma = PC.programSetup(cfg, plain(P.buildInitialConfig({})).materials[0], { plugin: true }, 'x', 'plasma');
+  assert(!/^M[789]$/m.test(CAM.gcode(CAM.plan(CAM.readDxf(dxf(SQ(0, 0, 50)), {}).els, plasma.plan), plasma.mat, plasma.g).text), 'not in plasma programs');
+});
+
+test('1 and 1.5 kW with air: every starting material makes a program that passes the laser check, with and without the plugin', () => {
+  for (const sourceKw of [1, 1.5]) {
+  const cfg = plain(P.buildInitialConfig({ tool: 'laser', laser: { sourceKw, gas: { Air: 'P0', O2: 'P1', N2: 'P2' }, extraction: 'M8' } }));
+  assert(cfg.laserMaterials.filter((m) => m.gas === 'Air').length >= 7);
+  const gas = cfg.laser.gas;
+  for (const m of cfg.laserMaterials) for (const plugin of [true, false]) {
+    const st = PC.programSetup(cfg, m, { plugin, sMax: 1000 }, 'x', 'laser');
+    const text = CAM.gcode(CAM.plan(CAM.readDxf(BRACKET, {}).els, st.plan), st.mat, st.g).text;
+    const r = plain(P.validateLaser(text, m, { sMax: 1000, laserMode: true, plugin, gas }));
+    assert.deepStrictEqual([r.errors, r.warnings], [[], []], m.id + ' plugin ' + plugin);
+  }
+  }
+});
+
 
 console.log('\n' + passed + ' tests passed' + (process.exitCode ? ', some failed' : ''));
