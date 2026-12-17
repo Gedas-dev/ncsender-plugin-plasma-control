@@ -906,4 +906,11 @@ test('copies: plasma starts 10 mm apart, the laser 5 mm, and a saved gap is kept
   assert.deepStrictEqual([old.camPlasma.gapX, old.camPlasma.gapY], [5, 0]);
 });
 
+test('release: a push never replaces the files of a version that is already published', () => {
+  const w = require('fs').readFileSync(require('path').join(__dirname, '..', '.github', 'workflows', 'release.yml'), 'utf8');
+  const step = w.slice(w.indexOf('- name: Create or update release'), w.indexOf('- name: Announce on Discord'));
+  const want = [/REBUILD: \$\{\{ github\.event_name == 'workflow_dispatch' && !inputs\.announce \}\}/, /if \[ "\$REBUILD" = "true" \]; then\s+gh release upload "\$TAG" dist\/\* --clobber/];
+  if (!want.every((re) => re.test(step)) || step.split('--clobber').length !== 2) throw new Error('only Run workflow may build a published version again');
+});
+
 console.log('\n' + passed + ' tests passed' + (process.exitCode ? ', some failed' : ''));
