@@ -964,6 +964,106 @@ for (const [name, program, loads] of [
   await close(s);
 }
 
+// ---------- 0.5.2 ----------
+{
+  const o = await open({ fw: { '32': '1' }, settings: { tool: 'laser' } });
+  const lamp = () => o.page.$$eval('#pc-lamps .pc-lamp', (l) => l[0].textContent);
+  await nav(o.page, 'diagnostics');
+  o.sim.acc = 'SM';
+  await o.page.check('#pc-live');
+  await until(async () => /Laser ON on/.test(await lamp()));
+  let dark = 0;
+  for (let i = 0; i < 12; i++) { o.sim.data(o.sim.statusLine(false)); await sleep(40); if (!/Laser ON on/.test(await lamp())) dark++; }
+  check('the Laser ON lamp stays lit through the reports in between', dark === 0, dark);
+  o.sim.acc = '';
+  check('and goes out when the laser is off', await until(async () => /Laser ON off/.test(await lamp()), 3000), await lamp());
+  await close(o);
+}
+{
+  const o = await open();
+  await o.page.click('#pc-probe');
+  o.sim.mpos.z -= 6;
+  o.sim.setState({});
+  await sleep(200);
+  await modal(o.page, true);
+  await until(async () => /moved while the question was open/.test(await text(o.page, '#pc-cut-msg')), 3000);
+  check('probe: jogged while the question was open, nothing is sent', /moved while/.test(await text(o.page, '#pc-cut-msg')) && !o.sim.sent.some((l) => /^G38/.test(l)), o.sim.sent);
+  await o.page.click('#pc-probe');
+  await modal(o.page, true);
+  check('probe: asked again, it works from the new place', await until(async () => /Surface found/.test(await text(o.page, '#pc-cut-msg'))));
+  await close(o);
+}
+{
+  const o = await open({ fw: { '32': '1' }, settings: { tool: 'laser', laser: { sourceKw: 6 } } });
+  const ids = () => o.sim.cfg.laserMaterials.map((m) => m.id);
+  await nav(o.page, 'devices');
+  await o.page.selectOption('#pc-l-kw', '1.5');
+  await nav(o.page, 'materials');
+  await o.page.click('#pc-restore');
+  await until(() => ids().some((i) => /^k1_5-/.test(i)));
+  check('Restore adds the starting materials of the power chosen now', ids().some((i) => /^k1_5-/.test(i)), ids());
+  await o.page.fill('#pc-new-group', 'K6 tool steel');
+  await o.page.fill('#pc-new-thick', '4');
+  await o.page.click('#pc-add');
+  await nav(o.page, 'devices');
+  await o.page.click('#pc-l-kwload');
+  await modal(o.page, true);
+  await until(() => !ids().some((i) => /^k6-/.test(i)));
+  check('a material of your own named K6 stays when another power is loaded', o.sim.cfg.laserMaterials.some((m) => m.group === 'K6 tool steel'), ids());
+
+  await o.page.fill('#pc-p-lretract', '7');
+  await o.page.fill('#pc-p-lretract', '500');
+  const red = await o.page.$eval('#pc-p-lretract', (e) => e.classList.contains('pc-invalid'));
+  await o.page.focus('#pc-l-hmodel');
+  check('a refused value on the Devices page goes back to the one in use', red && (await o.page.$eval('#pc-p-lretract', (e) => e.value + e.classList.contains('pc-invalid'))) === '7false');
+  await nav(o.page, 'program');
+  await o.page.fill('#pc-g-cx', '99');
+  await o.page.focus('#pc-g-cy');
+  check('and on the Program page', (await o.page.$eval('#pc-g-cx', (e) => e.value)) === '1');
+
+  await nav(o.page, 'controller');
+  await o.page.fill('[data-set="358"]', '9');
+  await nav(o.page, 'cut');
+  await o.page.click('#pc-recheck');
+  await sleep(500);
+  await nav(o.page, 'controller');
+  check('Check again keeps controller values that are not written yet', (await o.page.$eval('[data-set="358"]', (e) => e.value)) === '9' && /Write 1 change/.test(await text(o.page, '#pc-c-write')));
+  o.sim.refuse = /^\$358/;
+  await o.page.click('#pc-c-write');
+  await modal(o.page, true);
+  await until(async () => /Not all settings/.test(await text(o.page, '#pc-c-msg')));
+  check('a refused setting is reported and stays to be corrected', /Not all settings/.test(await text(o.page, '#pc-c-msg')) && (await o.page.$eval('[data-set="358"]', (e) => e.value)) === '9', await text(o.page, '#pc-c-msg'));
+  check('0.5.2: no page errors', o.errors.length === 0, o.errors);
+  await close(o);
+}
+{
+  // The window is closed right after Prepare, Probe or while an answer is on its way.
+  for (const id of ['#pc-go', '#pc-probe', '#pc-test-io', '#pc-recheck']) {
+    const o = await open();
+    if (id === '#pc-probe') o.sim.noPrb = true;
+    await o.page.click(id);
+    if (id === '#pc-go' || id === '#pc-probe') await modal(o.page, true);
+    await o.page.evaluate(() => window.postMessage({ type: 'close-plugin-dialog' }, '*'));
+    await sleep(2600);
+    check('closing the window right after ' + id + ' gives no page error', o.errors.length === 0, o.errors);
+    await close(o);
+  }
+}
+{
+  const o = await open({ fw: { '32': '1' }, settings: { tool: 'laser' } });
+  const line = (ly, a, b, c, d) => `0\nLINE\n8\n${ly}\n10\n${a}\n20\n${b}\n11\n${c}\n21\n${d}\n`;
+  const sq = (ly, a, s) => line(ly, a, a, a + s, a) + line(ly, a + s, a, a + s, a + s) + line(ly, a + s, a + s, a, a + s) + line(ly, a, a + s, a, a);
+  const body = '0\nSECTION\n2\nTABLES\n0\nTABLE\n2\nLAYER\n0\nLAYER\n2\nHELP\n70\n0\n62\n-3\n0\nENDTAB\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n' + sq('CUT', 0, 80) + sq('HELP', 20, 20) + '0\nENDSEC\n0\nEOF\n';
+  await nav(o.page, 'program');
+  await o.page.setInputFiles('#pc-g-file', { name: 'off.dxf', mimeType: 'text/plain', buffer: Buffer.from(body) });
+  await until(async () => /^1 contour, 1 pierce, /.test(await text(o.page, '#pc-g-stats')));
+  check('a layer switched off in the drawing starts unticked, and the page says so', /^1 contour, 1 pierce, /.test(await text(o.page, '#pc-g-stats')) && /HELP is switched off/.test(await text(o.page, '#pc-g-msg')) && !(await o.page.isChecked('[data-layer="HELP"]')), await text(o.page, '#pc-g-stats'));
+  await shot(o.page, 'layer-off');
+  await o.page.check('[data-layer="HELP"]');
+  check('ticked, it is cut', await until(async () => /2 contours/.test(await text(o.page, '#pc-g-stats'))), await text(o.page, '#pc-g-stats'));
+  await close(o);
+}
+
 await browser.close();
 const failed = results.filter((r) => !r[1]);
 console.log('\n' + (results.length - failed.length) + ' of ' + results.length + ' end-to-end checks passed');

@@ -1,23 +1,19 @@
 ## What's Changed
 
 ### Improvements
-- **Lead-ins**: they keep clear of the other parts, their copies and the part itself. Where there is no room, the cut starts on another side or with a shorter lead-in, and the page tells you when it has to pierce on the line.
-- **Copies**: on a new install, plasma copies start 10 mm apart instead of 5 mm. Saved settings stay as they are.
-- **Program check**: it now reports rapid moves with the torch on, arcs the controller would refuse, and programs from older versions that hold a stray circle.
-- **Drawing warnings**: the Program page tells you when parts touch, cross or lie closer together than the kerf.
-- **Paper space**: a sheet border or title block on a layout is no longer cut.
+- **Height control check**: Ready to cut now warns when height control is on for the laser material but the controller is not in Up/down mode, so it would not follow the sheet.
+- **Drawing layers**: layers that are switched off or frozen in the DXF start unticked, and shapes hidden in the drawing are not cut. The page tells you when it leaves something out.
+- **Laser and torch time**: the time on the Program page now counts slow start, slow stop and slower small holes.
+- **Raytools focus**: the Devices page now explains both ways to set the focus, with a servo drive (BM109, BM110, BM111) or with a 0 to 10 V focus controller.
 
 ### Bug Fixes
-- **Dry run**: a torch or laser command written straight after a comment was left in, so the torch or laser could fire. It is now taken out. Programs that run macros or use named parameters get no dry-run copy, because they could still fire.
-- **Laser probe**: with a probe offset larger than the lift, the head moved down after touching the sheet. It now always lifts. The lift is counted from the point where the head touched.
-- **Rounded corners**: a program could hold a small full circle at a rounded corner, which cut into the part. Make your programs again with this version.
-- **Probe errors**: when the probe move is refused, Z0 is no longer set and the head no longer moves.
-- **Prepare**: it now always sends the values you see, also right after you change one, and no longer says Ready when the material was not sent.
-- **Duplicate lines**: lines drawn twice are cut once, and parts that touch are no longer lost.
-- **Small gaps**: closing a small gap beside an arc no longer makes an arc the controller refuses.
-- **Blocks**: stretched, mirrored and repeated blocks are cut as drawn, and their layer 0 follows the layer they are placed on.
-- **Inch drawings**: ellipses and splines are now as exact as in millimetre drawings.
-- **Controller not read yet**: the Program page no longer says that the plasma plugin is missing.
-- **Focus and gas pressure**: they can no longer share one analog output.
+- **Laser ON lamp**: it could go dark while the laser was on. It now stays lit until the controller says the laser is off. The assist gas lamp had the same fault.
+- **Probe surface**: when the machine was moved while the question was open, the probe went to the wrong depth. Nothing is sent now, and the window asks you to probe again.
+- **Starting materials**: after choosing another laser power, Restore on the Materials page added the materials of the old power. It now adds those of the power you chose.
+- **Your own materials**: a material you named K1, K3, K6 or similar was deleted when you loaded the starting materials of another power. It now stays.
+- **Controller page**: Check again no longer throws away values you have typed but not written. When the controller refuses a value, the page shows what it really has.
+- **Refused values**: a number out of range on the Devices or Program page stayed on the screen although it was not used. The value in use now comes back when you leave the field.
+- **Program check**: G52 and G43.1 are no longer read as moves.
+- **Closing the window**: closing it during Prepare, a test or a probe no longer causes errors.
 
-![The Plasma & Laser Control window in version 0.5.1](https://raw.githubusercontent.com/Gedas-dev/ncsender-plugin-plasma-control/v0.5.1/docs/window.gif)
+![The Plasma & Laser Control window in version 0.5.2](https://raw.githubusercontent.com/Gedas-dev/ncsender-plugin-plasma-control/v0.5.2/docs/window.gif)

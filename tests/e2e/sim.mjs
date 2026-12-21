@@ -136,13 +136,15 @@ export class Sim {
 
   wpos() { return { x: this.mpos.x - this.wco.x, y: this.mpos.y - this.wco.y, z: this.mpos.z - this.wco.z }; }
 
-  statusLine() {
+  // full: the answer to 0x87. grblHAL sends A: only when it has changed or in
+  // a full report, which ends in |FW:grblHAL.
+  statusLine(full = true) {
     const f = (n) => n.toFixed(3);
     let s = '<' + this.status + '|MPos:' + f(this.mpos.x) + ',' + f(this.mpos.y) + ',' + f(this.mpos.z) + '|FS:0,0|WCO:' + f(this.wco.x) + ',' + f(this.wco.y) + ',' + f(this.wco.z);
     if (this.pins) s += '|Pn:' + this.pins;
-    if (this.acc) s += '|A:' + this.acc;
+    if (full) s += '|A:' + this.acc;
     if (!this.noPlugin && this.fw['350'] !== '0') s += '|THC:' + this.thc.volts.toFixed(1) + (this.thc.letters ? ',' + this.thc.letters : '');
-    return s + '>';
+    return s + (full ? '|FW:grblHAL' : '') + '>';
   }
 
   serverState() {
@@ -184,7 +186,7 @@ export class Sim {
   }
 
   execute(cmd) {
-    if (cmd === '\x87' || cmd === '?') { this.data(this.statusLine()); return; }
+    if (cmd === '\x87' || cmd === '?') { this.data(this.statusLine(cmd !== '?')); return; }
     if (cmd === '$I') {
       ['[VER:1.1f.20251015:]', '[OPT:VNMSL,35,1024,3,0]', '[NEWOPT:ENUMS,RT+,HOME,PROBES=1' + (this.noPlugin ? '' : ',THC') + ']', '[FIRMWARE:grblHAL]',
         ...(this.noPlugin ? [] : ['[PLUGIN:PLASMA (Up/down) v0.27]']), '[AUX IO:4,4,1,0]', 'ok'].forEach((l) => this.data(l));

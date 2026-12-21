@@ -697,6 +697,16 @@ var PC = (function () {
     return out;
   }
 
+  // What is on after this status report. grblHAL sends the A: field only when
+  // something in it has changed, and in every full report (0x87, which ends in
+  // |FW:grblHAL). A report without it says nothing about the laser or the gas,
+  // so what was known stays.
+  function accessoriesAfter(status, before) {
+    var now = parseAccessories(status);
+    if (now) return now;
+    return /\|FW:/.test(status) ? { on: false, flood: false, mist: false } : (before || null);
+  }
+
   // "|A:SFM": S spindle/laser on clockwise (M3), C counter-clockwise (M4), F flood (M8), M mist (M7).
   function parseAccessories(status) {
     var a = statusField(status, 'A');
@@ -914,6 +924,19 @@ var PC = (function () {
     return out;
   }
 
+  // A laser material with height control on needs Up/down mode: the other
+  // modes never read the height controller's UP and DOWN signals.
+  function heightControlIssue(fw, material) {
+    if (!fw || !fw.known || !fw.plugin || !material || !material.thc) return null;
+    if (fw.mode !== 1 && fw.mode !== 3) return null;
+    return 'Height control is on for this material, but the controller is in ' + fw.modeName + ' mode ($350 = ' + fw.mode + '), which does not read the height controller. Choose Up/down on the Controller page, or turn height control off for the material.';
+  }
+
+  // Whether the machine still stands where it stood (0.01 mm).
+  function samePlace(a, b) {
+    return !!a && !!b && Math.abs(a.x - b.x) < 0.01 && Math.abs(a.y - b.y) < 0.01 && Math.abs(a.z - b.z) < 0.01;
+  }
+
   // The checks before a cut. Each { label, state: 'pass' | 'warn' | 'fail', note }.
   function readiness(opt) {
     var out = [];
@@ -935,6 +958,8 @@ var PC = (function () {
     else out.push({ label: 'Program', state: r.warnings.length ? 'warn' : 'pass', note: r.warnings[0] || (r.stats.pierces === null ? r.info[0] : r.stats.pierces + (laser ? ' laser start' : ' pierce') + (r.stats.pierces === 1 ? '' : 's') + ', ' + r.stats.cutLengthMm + ' mm of cut') });
     out.push(opt.material ? { label: 'Material', state: 'pass', note: opt.materialName } : { label: 'Material', state: 'fail', note: 'Choose a material.' });
     if (opt.consumablesDue && opt.consumablesDue.length) out.push({ label: laser ? 'Laser source' : 'Consumables', state: 'warn', note: opt.consumablesDue.join(' and ') + ' reached the limit you set.' });
+    var hc = laser ? heightControlIssue(fw, opt.material) : null;
+    if (hc) out.push({ label: 'Height control', state: 'warn', note: hc });
     if (laser && opt.focusError) out.push({ label: 'Focus', state: 'fail', note: opt.focusError });
     if (m.connected && !m.homed) out.push({ label: 'Homed', state: 'warn', note: 'The machine has not been homed.' });
     return out;
@@ -1072,7 +1097,7 @@ var PC = (function () {
     return (n || 'laser program') + '.nc';
   }
 
-  return { SETTINGS: SETTINGS, PLASMA_MODES: PLASMA_MODES, parseFirmware: parseFirmware, parseInfo: parseInfo, parseThc: parseThc, statusField: statusField, lamps: lamps, laserLamps: laserLamps, parseAccessories: parseAccessories, parseSpeed: parseSpeed, powerS: powerS, focusLine: focusLine, thcState: thcState, machine: machine, canAct: canAct, probeLines: probeLines, liftTo: liftTo, firesIn: firesIn, sameOutput: sameOutput, checkSetting: checkSetting, settingWrites: settingWrites, settingById: settingById, groups: groups, readiness: readiness, verdict: verdict, duration: duration, share: share, pressureLine: pressureLine, laserLine: laserLine, programSetup: programSetup, programName: programName, plasmaLine: plasmaLine };
+  return { SETTINGS: SETTINGS, PLASMA_MODES: PLASMA_MODES, parseFirmware: parseFirmware, parseInfo: parseInfo, parseThc: parseThc, statusField: statusField, lamps: lamps, laserLamps: laserLamps, parseAccessories: parseAccessories, accessoriesAfter: accessoriesAfter, heightControlIssue: heightControlIssue, samePlace: samePlace, parseSpeed: parseSpeed, powerS: powerS, focusLine: focusLine, thcState: thcState, machine: machine, canAct: canAct, probeLines: probeLines, liftTo: liftTo, firesIn: firesIn, sameOutput: sameOutput, checkSetting: checkSetting, settingWrites: settingWrites, settingById: settingById, groups: groups, readiness: readiness, verdict: verdict, duration: duration, share: share, pressureLine: pressureLine, laserLine: laserLine, programSetup: programSetup, programName: programName, plasmaLine: plasmaLine };
 })();
 /* PC-CORE-END */
 /* PC-CAM-START: DXF to laser G-code, without the page, so tests can run it on its own. */
@@ -1245,11 +1270,15 @@ var CAM = (function () {
   function readDxf(text, opts) {
     opts = opts || {};
     var P = pairs(text);
-    var res = { els: [], warnings: [], units: null, skipped: {}, layers: {} };
+    var res = { els: [], warnings: [], units: null, skipped: {}, layers: {}, hidden: {} };
     // The units and the largest block scale come first: curves become lines
     // within the tolerance in millimetres, whatever the drawing's own unit.
-    var insUnits = null, blockScale = 1, inInsert = false;
+    // So do the layers that are off (a negative color) or frozen in the drawing.
+    var insUnits = null, blockScale = 1, inInsert = false, inLayer = false, layerName = null;
     for (var h = 0; h < P.length; h++) {
+      if (P[h][0] === 0) { inLayer = P[h][1] === 'LAYER'; layerName = null; }
+      else if (inLayer && P[h][0] === 2) layerName = P[h][1];
+      else if (inLayer && layerName !== null && ((P[h][0] === 62 && parseInt(P[h][1], 10) < 0) || (P[h][0] === 70 && (parseInt(P[h][1], 10) & 1) === 1))) res.hidden[layerName] = true;
       if (insUnits === null && P[h][0] === 9 && P[h][1] === '$INSUNITS' && P[h + 1] && P[h + 1][0] === 70) insUnits = parseInt(P[h + 1][1], 10);
       if (P[h][0] === 0) inInsert = P[h][1] === 'INSERT';
       else if (inInsert && (P[h][0] === 41 || P[h][0] === 42)) { var bs = Math.abs(parseFloat(P[h][1])); if (isFinite(bs)) blockScale = Math.max(blockScale, Math.min(bs, 1000)); }
@@ -1259,7 +1288,7 @@ var CAM = (function () {
     else if (opts.units === 'mm') scale = 1;
     else if (insUnits !== null && UNIT_MM[insUnits]) scale = UNIT_MM[insUnits];
     var tol = (opts.tolerance || 0.01) / scale;
-    var fitOnly = 0, paper = 0;
+    var fitOnly = 0, paper = 0, unseen = 0;
     var blocks = {};
     var section = null, i = 0;
     var target = null; // the list entities go into
@@ -1277,6 +1306,7 @@ var CAM = (function () {
         if (c === 8) d.layer = v;
         else if (c === 230) d.ex = n;
         else if (c === 67) d.paper = n === 1;
+        else if (c === 60) d.hidden = n === 1;
         else if (type === 'LWPOLYLINE') {
           if (c === 10) { cur = { x: n, y: 0, b: 0 }; d.v.push(cur); }
           else if (c === 20 && cur) cur.y = n;
@@ -1312,6 +1342,7 @@ var CAM = (function () {
 
     function addEntity(d, list, inBlock) {
       // On a paper-space layout (a sheet border, a title block), not the part.
+      if (d.hidden) { unseen++; return; }
       if (d.paper) { if (d.type !== 'VIEWPORT') paper++; return; }
       var etol = inBlock ? tol / blockScale : tol;
       var mirror = d.ex < 0;
@@ -1449,6 +1480,7 @@ var CAM = (function () {
       if (!sane(el2)) { huge++; continue; }
       res.els.push(el2);
     }
+    if (unseen) res.warnings.push(unseen + (unseen === 1 ? ' shape is' : ' shapes are') + ' hidden in the drawing and will not be cut.');
     if (paper) res.warnings.push(paper + (paper === 1 ? ' shape' : ' shapes') + ' on a paper-space layout (a sheet border or title block) will not be cut.');
     if (fitOnly) res.warnings.push(fitOnly + (fitOnly === 1 ? ' spline holds' : ' splines hold') + ' only the points it runs through, so straight lines join them. Draw it as a polyline or arcs for an exact shape.');
     if (huge) res.warnings.push(huge + (huge === 1 ? ' piece has' : ' pieces have') + ' coordinates that are not numbers or lie more than 10 km away, and will not be cut.');
@@ -2323,7 +2355,7 @@ var CAM = (function () {
       if (r && r.error) { focusErr = focusErr || (why + ': ' + r.error); return; }
       if (r && r.line) { lines.push(r.line); lastPressure = bar; }
     }
-    var stats = { pierces: 0, cut: 0, rapid: 0, pierceTime: 0, contours: 0, joints: 0, cooling: 0 };
+    var stats = { pierces: 0, cut: 0, rapid: 0, pierceTime: 0, cutTime: 0, contours: 0, joints: 0, cooling: 0 };
     var gasStarted = false;
     var px = 0, py = 0;
     for (var ci = 0; ci < planned.cuts.length; ci++) {
@@ -2409,11 +2441,13 @@ var CAM = (function () {
         var f = speed * holeF;
         if (ss.length > 0 && mid < ss.length) f = Math.min(f, speed * (ss.speed || 100) / 100);
         if (se.length > 0 && mid > total - se.length) f = Math.min(f, speed * (se.speed || 100) / 100);
+        f = Math.max(1, Math.round(f)); // never F0, which the controller refuses
+        stats.cutTime += (a1 - a0) / f * 60;
         var inGap = false;
         for (var gj = 0; gj < gaps.length; gj++) if (mid > gaps[gj][0] && mid < gaps[gj][1]) inGap = true;
         var sNow = inGap ? 0 : cutS;
         var pieces = slice(whole, a0, a1);
-        for (var pc = 0; pc < pieces.length; pc++) em.move(pieces[pc], Math.round(f), sNow);
+        for (var pc = 0; pc < pieces.length; pc++) em.move(pieces[pc], f, sNow);
         for (var ck = 0; ck < coolAt.length; ck++) if (Math.abs(coolAt[ck] - a1) < 1e-6) {
           lines.push('S0');
           em.setS(0);
@@ -2436,7 +2470,8 @@ var CAM = (function () {
     lines.push('M2');
     if (!stats.contours) notes.push('Nothing to cut.');
     if (focusErr) notes.push(focusErr + ' The program was not made.');
-    stats.time = stats.cut / speed * 60 + stats.pierceTime + stats.contours * (mat.laserOnDelay || 0) + (mat.extraBlow || 0);
+    // Time with the beam or the arc on: the beam is off while a corner cools.
+    stats.time = stats.cutTime + stats.pierceTime + stats.contours * (mat.laserOnDelay || 0);
     return { text: lines.join('\n') + '\n', stats: stats, error: focusErr, notes: notes, mode: mode };
   }
 
@@ -2501,6 +2536,9 @@ var CAM = (function () {
   var root = document.getElementById('pc-root');
   if (!root) return;
   function $(id) { return document.getElementById(id); }
+  // The window was closed. Answers still on their way must not touch the page:
+  // the window may be open again, with fields of the same names.
+  function gone() { return S.closed || !document.body.contains(root); }
   function esc(t) { return String(t == null ? '' : t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function fmt(n, d) { if (n === null || n === undefined || !isFinite(n)) return '—'; var p = Math.pow(10, d === undefined ? 2 : d); return String(Math.round(n * p) / p); }
 
@@ -2613,8 +2651,7 @@ var CAM = (function () {
       S.rawAt = Date.now();
       var t = PC.parseThc(l);
       if (t) S.thc = t;
-      // grblHAL leaves the A: field out when nothing is on.
-      if (/\|(MPos|WPos):/.test(l)) S.acc = PC.parseAccessories(l) || { on: false, flood: false, mist: false };
+      S.acc = PC.accessoriesAfter(l, S.acc);
       var pn = PC.statusField(l, 'Pn');
       if (pn !== null) S.server.machineState = merge(S.server.machineState || {}, { Pn: pn });
       else if (/\|/.test(l)) S.server.machineState = merge(S.server.machineState || {}, { Pn: '' });
@@ -2626,6 +2663,7 @@ var CAM = (function () {
   }
 
   function onMessage(evt) {
+    if (gone()) { cleanup(); return; }
     var d = evt && evt.data;
     if (!d || typeof d !== 'object') return;
     if (d.type === 'server-state-update' && d.state) {
@@ -2703,6 +2741,7 @@ var CAM = (function () {
   }
 
   function msg(id, text, tone) {
+    if (gone()) return;
     var el = $(id);
     el.hidden = !text;
     el.className = 'pc-msg' + (tone ? ' ' + tone : '');
@@ -2807,6 +2846,7 @@ var CAM = (function () {
   }
 
   function renderMaterial() {
+    if (gone()) return;
     renderGroupChips('plasma');
     renderGroupChips('laser');
     FIELDS.forEach(function (f) {
@@ -2842,6 +2882,7 @@ var CAM = (function () {
   function switchLabel(sw) { return sw === 'manual' ? 'by hand' : sw.charAt(0) === 'P' ? 'aux output ' + sw.substring(1) + ' (M64/M65 ' + sw + ')' : sw; }
 
   function renderLaserTiles() {
+    if (gone()) return;
     var lm = laserMaterial();
     var sMax = S.fw.sMax;
     $('pc-l-power').textContent = lm ? fmt(lm.power, 1) + ' %' : '— %';
@@ -2892,7 +2933,9 @@ var CAM = (function () {
   }
 
   function newId(group, thick) {
-    var base = (group.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'm') + '-' + String(thick).replace('.', '_');
+    // A material named K1 or K6 must not look like a starting material (k6-...),
+    // which loading another power replaces.
+    var base = (group.toLowerCase().replace(/^k(?=\d)/, 'my-k').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'm') + '-' + String(thick).replace('.', '_');
     var id = base.substring(0, 36), n = 2;
     var taken = {};
     S.cfg.materials.concat(S.cfg.laserMaterials).forEach(function (m) { taken[m.id] = true; });
@@ -2921,6 +2964,7 @@ var CAM = (function () {
   }
 
   function renderCheck() {
+    if (gone()) return;
     var r = S.report;
     var list = $('pc-check');
     list.innerHTML = '';
@@ -2974,6 +3018,7 @@ var CAM = (function () {
   }
 
   function renderReady() {
+    if (gone()) return;
     var checks = readiness();
     var list = $('pc-ready');
     list.innerHTML = '';
@@ -2998,6 +3043,7 @@ var CAM = (function () {
   // ---------- live and machine ----------
 
   function renderLive() {
+    if (gone()) return;
     var t = S.thc;
     var fresh = S.rawAt && Date.now() - S.rawAt < 5000;
     var v = $('pc-t-volts');
@@ -3036,6 +3082,7 @@ var CAM = (function () {
   }
 
   function renderMachine() {
+    if (gone()) return;
     var m = mach();
     $('pc-d-ctrl').textContent = m.connected ? m.status : 'Offline';
     $('pc-d-ctrl').className = 'pc-tile-value ' + (m.connected ? (m.status === 'Alarm' ? 'bad' : 'good') : 'off');
@@ -3068,12 +3115,14 @@ var CAM = (function () {
 
   // ---------- controller page ----------
 
-  function readFirmware(refresh) {
+  // keepEdits: values typed on the Controller page and not written yet stay.
+  function readFirmware(refresh, keepEdits) {
     return getJson('/api/firmware' + (refresh ? '?refresh=1' : '')).then(function (fw) {
       var before = String(S.fw.sMax) + '|' + String(S.fw.laserMode);
+      if (gone()) return;
       S.fwRaw = fw;
       S.fw = PC.parseFirmware(fw, tool());
-      S.edits = {};
+      if (!keepEdits) S.edits = {};
       // The laser power check needs $30: check again once it is known.
       if (String(S.fw.sMax) + '|' + String(S.fw.laserMode) !== before && tool() === 'laser') runCheck();
       renderController();
@@ -3083,6 +3132,7 @@ var CAM = (function () {
   }
 
   function renderController() {
+    if (gone()) return;
     var fw = S.fw, info = S.info;
     $('pc-c-fw').textContent = info && info.firmware ? info.firmware : (fw.known ? 'grblHAL' : '—');
     $('pc-c-fw-sub').textContent = info && info.version ? 'Version ' + info.version : (fw.known ? 'Settings read' : 'Not read yet');
@@ -3139,6 +3189,7 @@ var CAM = (function () {
   function loadUsage(u) { if (u) { S.usage = u; renderUsage(); renderReady(); } }
 
   function renderUsage() {
+    if (gone()) return;
     var u = S.usage;
     if (!u) return;
     $('pc-u-pierces').textContent = String(u.total.pierces);
@@ -3309,6 +3360,9 @@ var CAM = (function () {
       if (!yes) return;
       var again = PC.canAct(mach());
       if (!again.ok) { msg('pc-cut-msg', esc(again.reason) + ' The ' + head + ' was not moved.', 'bad'); return; }
+      // The lines were worked out from where the head stood when the question
+      // was asked. Jogged since then, they would go too deep, or not down at all.
+      if (!PC.samePlace(m.wpos, mach().wpos)) { msg('pc-cut-msg', 'The machine moved while the question was open, so nothing was probed. Press Probe surface again.', 'bad'); return; }
       var result = null, refused = '';
       // Long enough for the whole distance at the probe speed, and then some.
       var limit = Math.max(90000, p.distance / p.feed * 60000 + 30000);
@@ -3337,7 +3391,7 @@ var CAM = (function () {
           })();
         });
       }).then(function () {
-        if (S.closed) return;
+        if (gone()) return;
         if (result === 'ok' && !refused) {
           return sendLines(lines.slice(2)).then(function () {
             busy(false);
@@ -3424,7 +3478,11 @@ var CAM = (function () {
       }).then(function () {
         if (errors.length) msg('pc-c-msg', 'The controller refused some settings: ' + esc(errors.join(', ')) + '.', 'bad');
         else msg('pc-c-msg', 'Written.' + (w.reboot ? ' Restart the controller for the mode and input changes to work.' : ''), 'good');
-      }).catch(function (e) { busy(false); msg('pc-c-msg', 'Not all settings were written: ' + esc(e.message || e), 'bad'); });
+      }).catch(function (e) { 
+        // Some may have been written: show what the controller has now.
+        busy(false);
+        return readFirmware(true, true).then(function () { msg('pc-c-msg', 'Not all settings were written: ' + esc(e.message || e), 'bad'); });
+      });
     });
   }
 
@@ -3470,7 +3528,7 @@ var CAM = (function () {
       renderMaterialRows();
       renderLaserTiles();
       if (f.key === 'focus') renderReady();
-      if (f.key === 'feed' || f.key === 'speed' || f.key === 'power') { clearTimeout(S.recheckTimer); S.recheckTimer = setTimeout(runCheck, 900); }
+      if (f.key === 'feed' || f.key === 'speed' || f.key === 'power' || (f.t === 'laser' && (f.key === 'pierceDelay' || f.key === 'pressure'))) { clearTimeout(S.recheckTimer); S.recheckTimer = setTimeout(runCheck, 900); }
     });
     on($(f.id), 'blur', function () { renderMaterial(); });
   });
@@ -3480,7 +3538,7 @@ var CAM = (function () {
   on($('pc-lnoz'), 'input', function () { var m = laserMaterial(); if (m) { m.nozzle = $('pc-lnoz').value.replace(/[^A-Za-z0-9.]/g, '').substring(0, 8); saveCfg(); renderMaterialRows(); renderLaserTiles(); } });
   on($('pc-lm'), 'change', function () { var m = laserMaterial(); if (m) { m.mode = $('pc-lm').value === 'M3' ? 'M3' : 'M4'; saveCfg(); renderMaterial(); runCheck(); } });
   on($('pc-test-hc'), 'click', function () { testThc('pc-cut-msg'); });
-  on($('pc-recheck'), 'click', function () { runCheck(); readFirmware(false); });
+  on($('pc-recheck'), 'click', function () { runCheck(); readFirmware(false, true); });
   on($('pc-go'), 'click', prepareCut);
   on($('pc-dry'), 'click', dryRun);
   on($('pc-probe'), 'click', probe);
@@ -3539,7 +3597,9 @@ var CAM = (function () {
   on($('pc-restore'), 'click', function () {
     var added = 0;
     var kit = KIT[tool()];
-    S[kit.defaults].forEach(function (d) {
+    // The starting materials of the power chosen now, not of the one the window opened with.
+    var set = tool() === 'laser' && S.laserSets && S.laserSets[S.cfg.laser.sourceKw] || S[kit.defaults];
+    set.forEach(function (d) {
       var has = S.cfg[kit.list].some(function (x) { return x.id === d.id || (x.group === d.group && Number(x.thickness) === d.thickness); });
       if (!has) { var c = JSON.parse(JSON.stringify(d)); S.cfg[kit.list].push(c); added++; }
     });
@@ -3562,7 +3622,7 @@ var CAM = (function () {
   on($('pc-c-write'), 'click', writeSettings);
   on($('pc-c-read'), 'click', function () {
     var act = PC.canAct(mach());
-    if (!act.ok) { msg('pc-c-msg', esc(act.reason) + ' The settings shown are the last ones read.', 'warn'); readFirmware(false); return; }
+    if (!act.ok) { msg('pc-c-msg', esc(act.reason) + ' The settings shown are the last ones read.', 'warn'); readFirmware(false, true); return; }
     msg('pc-c-msg', 'Reading…', '');
     readFirmware(true).then(function () { msg('pc-c-msg', 'Read from the controller.', 'good'); testIo('pc-io-msg'); });
   });
@@ -3668,6 +3728,17 @@ var CAM = (function () {
     S.cfg.laser.autofocus[f[0]] = v;
     saveCfg(); renderMachine(); renderReady(); remake();
   });
+  // A value that was refused is not in use, so it does not stay on the page:
+  // on leaving the field the value in use comes back.
+  function ownField(el) { return el && el.tagName === 'INPUT' && el.type === 'number' && el.closest && el.closest('[data-panel="devices"], [data-panel="program"]'); }
+  on(root, 'focusin', function (e) { if (ownField(e.target) && !e.target.classList.contains('pc-invalid')) e.target.setAttribute('data-inuse', e.target.value); });
+  on(root, 'input', function (e) { if (ownField(e.target) && !e.target.classList.contains('pc-invalid')) e.target.setAttribute('data-inuse', e.target.value); });
+  on(root, 'focusout', function (e) {
+    var el = e.target;
+    if (!ownField(el) || !el.classList.contains('pc-invalid') || el.getAttribute('data-inuse') === null) return;
+    el.value = el.getAttribute('data-inuse');
+    el.classList.remove('pc-invalid');
+  });
   on($('pc-o-check'), 'change', function () { S.cfg.checkOnLoad = $('pc-o-check').checked; saveCfg(); });
   on($('pc-o-notice'), 'change', function () { S.cfg.noticeOnLoad = $('pc-o-notice').checked; saveCfg(); });
   on($('pc-u-cards'), 'click', function (e) {
@@ -3721,6 +3792,7 @@ var CAM = (function () {
       }).join('');
     }
     function render() {
+      if (gone()) return;
       var box = $('pc-upd'), i = u.info;
       box.hidden = !(i && i.hasUpdate) && u.state !== 'done';
       if (box.hidden) return;
@@ -3807,7 +3879,7 @@ var CAM = (function () {
     var po = root.querySelectorAll('[data-po]');
     for (var pi = 0; pi < po.length; pi++) po[pi].hidden = po[pi].getAttribute('data-po') !== l.pressureOut.method;
     var hint = {
-      raytools: 'Raytools auto-focus heads (BM111, BM114S, BM115) take the focus as 0–10 V through their focus controller (the BM115 manual names the ETC_F100). Its range depends on the lens: ±22.5 mm with a 150 mm lens, ±40 mm with a 200 mm lens on the BM115. Set the volts-to-mm scaling here to match your focus controller.',
+      raytools: 'Raytools auto-focus heads take the focus in one of two ways. The BM109, BM110 and BM111 have a servo drive: with step and direction from the controller, wire it as an extra grblHAL axis, home it, and choose "focus servo on an axis". Their focus range is +10 to −12 mm (BM109: +8 to −9 mm). With a focus controller such as the ETC_F100 (also for the BM114S and BM115), the focus is a 0–10 V signal: choose the analog output. The BM115 has ±22.5 mm with a 150 mm lens and ±40 mm with a 200 mm lens. Set the scaling here to match your drive or focus controller.',
       wsx: 'WSX auto-focus heads (NC30, NC60 and similar) move the focus lens with a servo drive. Wire it as an extra grblHAL axis (step and direction), home it, and choose "focus servo on an axis". Check the focus range and the axis scale in the WSX manual for your head.',
       other: 'For a manual-focus head, set the focus on the head; Plasma & Laser Control shows the value for each material.'
     }[l.head] || '';
@@ -3830,6 +3902,7 @@ var CAM = (function () {
   // ---------- pierce steps (material layer settings) ----------
 
   function renderStages() {
+    if (gone()) return;
     var m = laserMaterial();
     var body = $('pc-lstages');
     var list = m && m.pierceStages ? m.pierceStages : [];
@@ -3915,7 +3988,7 @@ var CAM = (function () {
 
   function fillCam() {
     if (!S.cfg) return;
-    CAM_FIELDS.forEach(function (f) { if (document.activeElement !== $(f[0])) $(f[0]).value = camGet(f[1]); });
+    CAM_FIELDS.forEach(function (f) { if (document.activeElement !== $(f[0])) { $(f[0]).value = camGet(f[1]); $(f[0]).classList.remove('pc-invalid'); } });
     for (var id in CAM_SELECTS) if (Object.prototype.hasOwnProperty.call(CAM_SELECTS, id)) $(id).value = camGet(CAM_SELECTS[id][0]);
     $('pc-g-mjh').checked = S.cfg.cam.microJoints.holes;
     var sub = PAGES.program.sub();
@@ -3953,8 +4026,11 @@ var CAM = (function () {
       if (/^AutoCAD Binary DXF/.test(text)) { msg('pc-g-msg', 'This is a binary DXF. Save it as an ASCII DXF.', 'bad'); return; }
       var all = CAM.readDxf(text, {});
       S.dxf = { name: file.name, text: text, layers: all.layers, off: {} };
+      // Layers switched off or frozen in the drawing start unticked.
+      var hid = Object.keys(all.layers).filter(function (n) { return all.hidden[n] === true; });
+      hid.forEach(function (n) { S.dxf.off[n] = true; });
       renderLayers();
-      msg('pc-g-msg', '');
+      msg('pc-g-msg', hid.length ? (hid.length === 1 ? 'Layer ' : 'Layers ') + '<b>' + hid.map(esc).join(', ') + '</b> ' + (hid.length === 1 ? 'is' : 'are') + ' switched off in the drawing, so ' + (hid.length === 1 ? 'it is' : 'they are') + ' not cut. Tick ' + (hid.length === 1 ? 'it' : 'them') + ' under Layers to cut ' + (hid.length === 1 ? 'it' : 'them') + '.' : '', hid.length ? 'warn' : '');
       remake(true);
     };
     fr.onerror = function () { msg('pc-g-msg', 'The drawing could not be read.', 'bad'); };
@@ -3974,7 +4050,7 @@ var CAM = (function () {
   function renderLayers() {
     var box = $('pc-g-layers');
     var names = S.dxf ? Object.keys(S.dxf.layers) : [];
-    $('pc-g-layers-box').hidden = names.length < 2;
+    $('pc-g-layers-box').hidden = names.length < 2 && !Object.keys(S.dxf ? S.dxf.off : {}).length;
     box.innerHTML = names.map(function (n) {
       return '<label class="pc-check"><input type="checkbox" data-layer="' + esc(n) + '"' + (S.dxf.off[n] ? '' : ' checked') + '> ' + esc(n) + ' <span class="pc-note">(' + S.dxf.layers[n] + ')</span></label>';
     }).join('');
@@ -4007,6 +4083,7 @@ var CAM = (function () {
   }
 
   function makeProgram() {
+    if (gone()) return;
     if (!S.dxf || !S.cfg) return;
     var isPlasma = tool() === 'plasma';
     var lm = activeMaterial();
@@ -4043,7 +4120,7 @@ var CAM = (function () {
       if (!isPlasma && lm.frequency > 0) warns.push('Set the pulse frequency (' + fmt(lm.frequency, 0) + ' Hz) and duty (' + fmt(lm.duty, 0) + ' %) on the laser source; grblHAL sets only the power.');
       S.made = { text: made.error ? null : made.text, stats: made.stats, planned: planned, name: name, trace: CAM.trace(made.text) };
       var st = made.stats;
-      $('pc-g-stats').textContent = st.contours ? st.contours + ' contours, ' + st.pierces + ' pierces, ' + fmt(st.cut / 1000, 2) + ' m cut, about ' + PC.duration(Math.round(st.time)) + (isPlasma ? ' torch time' : ' laser time') : 'Nothing to cut';
+      $('pc-g-stats').textContent = st.contours ? st.contours + (st.contours === 1 ? ' contour, ' : ' contours, ') + st.pierces + (st.pierces === 1 ? ' pierce, ' : ' pierces, ') + fmt(st.cut / 1000, 2) + ' m cut, about ' + PC.duration(Math.round(st.time)) + (isPlasma ? ' torch time' : ' laser time') : 'Nothing to cut';
     }
     $('pc-g-warns').innerHTML = warns.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join('');
     var ok = !!(S.made && S.made.text && S.made.stats.contours);
@@ -4181,6 +4258,7 @@ var CAM = (function () {
     renderController();
     getJson('/api/server-state').then(function (s) { merge(S.server, s); afterState(); }, function () { renderMachine(); });
     ask('hello').then(function (j) {
+      if (gone()) return;
       if (!j.ok) throw new Error(j.error);
       S.cfg = j.config;
       S.defaults = j.defaults || [];
@@ -4199,6 +4277,7 @@ var CAM = (function () {
       runCheck();
       renderMachine();
     }, function (e) {
+      if (gone()) return;
       var b = $('pc-offline');
       b.hidden = false;
       b.textContent = 'The Plasma & Laser Control plugin is not running in ncSender (' + (e && e.message ? e.message : 'no answer') + '). Turn it on under Settings > Plugins, then open this window again.';

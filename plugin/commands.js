@@ -16,7 +16,7 @@
  * starts a job.
  */
 
-var PC_VERSION = '0.5.1';
+var PC_VERSION = '0.5.2';
 var STORAGE_VERSION = 1;
 var HISTORY_MAX = 20;
 var DRY_RUN_HEADER = '(Plasma & Laser Control dry run: torch and laser commands removed)';
@@ -588,7 +588,7 @@ function scanProgram(content, last, visit) {
           else if (t === 210) newInch = false;
           else if (t >= 410 && t < 430) ev.comp = true;
           else if (t === 40) ev.dwell = true;
-          else if (t === 100 || t === 280 || t === 300 || t === 530 || t === 920 || (t >= 380 && t < 390)) nonModal = true;
+          else if (t === 100 || t === 280 || t === 300 || t === 530 || t === 920 || t === 520 || t === 431 || (t >= 380 && t < 390)) nonModal = true;
         } else { // M
           if (t === 30 || t === 40) { ev.torchOn = true; if (t === 40) ev.m4 = true; else ev.m3 = true; }
           else if (t === 50) ev.torchOff = true;
@@ -1033,6 +1033,15 @@ function blankUsage() {
   return { v: STORAGE_VERSION, total: { pierces: 0, arcSec: 0, jobs: 0 }, laserTotal: { sec: 0, jobs: 0 }, consumables: c, history: [], lastCheck: null, sMax: null, laserMode: null, plugin: null };
 }
 
+// A saved check the window can show; anything else is left out.
+function goodCheck(c) {
+  var r = c && typeof c === 'object' ? c.report : null;
+  if (!r || typeof r !== 'object' || !r.stats || typeof r.stats !== 'object') return false;
+  var lists = [r.errors, r.warnings, r.info];
+  for (var i = 0; i < 3; i++) if (Object.prototype.toString.call(lists[i]) !== '[object Array]') return false;
+  return true;
+}
+
 function loadUsage() {
   var u = null;
   try { u = pluginContext.storage.get(); } catch (e) { u = null; }
@@ -1066,7 +1075,7 @@ function loadUsage() {
       if (e && typeof e === 'object') base.history.push({ at: num(e.at, 0, 0), file: text(e.file, '', 120), pierces: num(e.pierces, 0, 0), arcSec: num(e.arcSec, 0, 0), completed: e.completed === true, tool: e.tool === 'laser' ? 'laser' : 'plasma' });
     }
   }
-  if (u.lastCheck && typeof u.lastCheck === 'object') base.lastCheck = u.lastCheck;
+  if (goodCheck(u.lastCheck)) base.lastCheck = u.lastCheck;
   base.sMax = num(u.sMax, null, 1, 1000000);
   base.laserMode = u.laserMode === true || u.laserMode === false ? u.laserMode : null;
   base.plugin = u.plugin === true || u.plugin === false ? u.plugin : null;

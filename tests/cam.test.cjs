@@ -751,4 +751,28 @@ test('program setup: an unread controller is not a missing plugin; focus and pre
   assert(!PC.programSetup(cfg, cfg.laserMaterials[0], unread, 'x', 'laser').error);
 });
 
+// ---------- 0.5.2 ----------
+
+function table(layers) { return ['0', 'SECTION', '2', 'TABLES', '0', 'TABLE', '2', 'LAYER', ...layers.flatMap(([n, color, flags]) => ['0', 'LAYER', '2', n, '70', flags, '62', color]), '0', 'ENDTAB', '0', 'ENDSEC', ''].join('\n'); }
+
+test('layers that are off or frozen in the drawing are named; hidden shapes are not cut', () => {
+  const text = table([['CUT', 7, 0], ['OFF', -7, 0], ['ICE', 7, 1], ['LOCK', 7, 4]]) + dxf([...SQ(0, 0, 50), C(10, 10, 3, 'OFF'), C(30, 30, 3, 'ICE'), C(40, 40, 3, 'LOCK')]);
+  assert.deepStrictEqual(Object.keys(CAM.readDxf(text, {}).hidden).sort(), ['ICE', 'OFF']);
+  assert.deepStrictEqual(Object.keys(CAM.readDxf(dxf(SQ(0, 0, 5)), {}).hidden), [], 'no layer table');
+  const h = CAM.readDxf(dxf([...SQ(0, 0, 50), [...C(10, 10, 3), '60', 1], [...C(30, 30, 3), '60', 0]]), {});
+  assert.strictEqual(h.els.length, 6);
+  assert(h.warnings.some((w) => /1 shape is hidden/.test(w)));
+});
+
+test('laser time follows the slow start, slow stop and slow holes', () => {
+  const g = { sMax: 1000, plugin: false, gasSwitch: 'manual', microJoints: { count: 0, width: 0 }, cooling: { angle: 0, delay: 0 }, retract: 5 };
+  const mat = { power: 100, speed: 1200, pierceHeight: 3, pierceDelay: 0, cutHeight: 1, mode: 'M4', gas: 'Air' };
+  const run = (m, gg) => CAM.gcode(CAM.plan(SQ(0, 0, 50).map((e) => ({ t: 'L', x1: +e[5], y1: +e[7], x2: +e[9], y2: +e[11] })), { kerf: 0, leadIn: 0, leadType: 'none' }), { ...mat, ...m }, { ...g, ...gg });
+  near(run({}).stats.time, 10, 1e-6, '200 mm at 1200 mm/min');
+  near(run({ slowStart: { length: 20, speed: 50 } }).stats.time, 11, 1e-6, 'the first 20 mm at half speed');
+  near(run({ slowStart: { length: 20, speed: 50 }, slowStop: { length: 20, speed: 25 } }).stats.time, 14, 1e-6);
+  near(run({ extraBlow: 9 }, { cooling: { angle: 120, delay: 2 } }).stats.time, 10, 1e-6, 'the beam is off while gas blows and corners cool');
+  assert(!/F0(\s|$)/m.test(run({ speed: 10, slowStart: { length: 20, speed: 1 } }).text), 'never F0');
+});
+
 console.log('\n' + passed + ' tests passed' + (process.exitCode ? ', some failed' : ''));

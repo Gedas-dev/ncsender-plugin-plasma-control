@@ -913,4 +913,45 @@ test('release: a push never replaces the files of a version that is already publ
   if (!want.every((re) => re.test(step)) || step.split('--clobber').length !== 2) throw new Error('only Run workflow may build a published version again');
 });
 
+// ---------- 0.5.2 ----------
+
+test('laser lamp: a status report without the A: field does not switch it off', () => {
+  const on = PC.accessoriesAfter('<Run|MPos:0,0,0|FS:1000,1000|A:SF|FW:grblHAL>', null);
+  assert.deepStrictEqual(plain(on), { on: true, flood: true, mist: false });
+  assert.strictEqual(PC.accessoriesAfter('<Run|MPos:1,0,0|FS:1000,1000>', on), on, 'nothing has changed');
+  assert.deepStrictEqual(plain(PC.accessoriesAfter('<Idle|MPos:1,0,0|A:|FW:grblHAL>', on)), { on: false, flood: false, mist: false });
+  assert.deepStrictEqual(plain(PC.accessoriesAfter('<Idle|MPos:1,0,0|FS:0,0|FW:grblHAL>', on)), { on: false, flood: false, mist: false }, 'a full report without it');
+  assert.strictEqual(PC.accessoriesAfter('<Idle|MPos:1,0,0|FS:0,0>', null), null, 'not known yet');
+});
+
+test('height control on for a laser material needs Up/down mode', () => {
+  const fw = (mode) => PC.parseFirmware({ settings: { 30: '1000', 31: '0', 32: '1', 350: mode, 367: '0', 368: '1', 369: '2' } }, 'laser');
+  const m = { connected: true, status: 'Idle', homed: true, jobStatus: null };
+  const row = (mode, thc) => PC.readiness({ tool: 'laser', machine: m, firmware: fw(mode), report: null, material: { thc }, materialName: 'x' }).filter((c) => c.label === 'Height control');
+  assert(/Arc ok mode/.test(row('3', true)[0].note) && row('3', true)[0].state === 'warn');
+  assert(/Voltage mode/.test(row('1', true)[0].note));
+  assert.strictEqual(row('2', true).length, 0);
+  assert.strictEqual(row('3', false).length, 0);
+  assert.strictEqual(PC.heightControlIssue(PC.parseFirmware(null, 'laser'), { thc: true }), null, 'not read yet');
+});
+
+test('a saved check that is damaged is left out, not shown', () => {
+  for (const bad of [{ report: {} }, { report: null }, { report: { stats: 5, errors: [], warnings: [], info: [] } }, { report: { stats: {}, errors: 'x', warnings: [], info: [] } }, []]) {
+    const h = plugin({ storage: { lastCheck: bad } }).ctx.onRequest({ action: 'hello' });
+    assert(h.ok && h.lastCheck === null, JSON.stringify(bad));
+  }
+  const p = plugin({ program: { text: PROGRAM, lineSec: [] } });
+  p.ctx.onRequest({ action: 'check', tool: 'plasma' });
+  assert(plugin({ storage: p.store() }).ctx.onRequest({ action: 'hello' }).lastCheck.report.stats.pierces === 2, 'a good one stays');
+});
+
+test('program check: G52 and G43.1 set an offset, they are not moves', () => {
+  const ctx = plugin().ctx, base = ['G21 G90 G0 X0 Y0', 'M3 S1000', 'G1 X100 Y0 F1300', 'M5', 'M2'];
+  for (const w of ['G52 X500 Y500', 'G43.1 Z10']) {
+    const r = ctx.validateProgram([...base.slice(0, 3), w, ...base.slice(3)].join('\n'), null);
+    assert.strictEqual(r.stats.cutLengthMm, 100, w);
+    assert.strictEqual(r.warnings.length, 0, w + r.warnings);
+  }
+});
+
 console.log('\n' + passed + ' tests passed' + (process.exitCode ? ', some failed' : ''));
