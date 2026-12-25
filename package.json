@@ -1,6 +1,6 @@
 {
   "name": "ncsender-plugin-plasma-control",
-  "version": "0.5.2",
+  "version": "0.6.0",
   "private": true,
   "description": "Plasma & Laser Control for ncSender: tests and tools. The plugin itself is the plugin/ folder.",
   "license": "GPL-3.0",

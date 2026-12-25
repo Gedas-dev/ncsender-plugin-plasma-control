@@ -49,6 +49,7 @@
   .pc-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
   .pc-note { font-size: 0.8rem; color: var(--color-text-secondary, #9aa3b5); margin: 0; }
   .pc-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .pc-field[hidden] { display: none; }
   .pc-field > span { font-size: 0.8rem; color: var(--color-text-secondary, #9aa3b5); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .pc-root .pc-unit { display: flex; align-items: center; gap: 6px; }
   [data-po][hidden] { display: none !important; }
@@ -242,7 +243,7 @@
             <label class="pc-field"><span>Material profile</span><select id="pc-lgroup"></select></label>
             <div class="pc-field"><span>Material thickness</span><div class="pc-chips" id="pc-lchips"></div></div>
             <div class="pc-grid2">
-              <label class="pc-field"><span>Power</span><span class="pc-unit"><input type="number" step="1" min="0.1" max="100" id="pc-lp"><em>% of $30</em></span></label>
+              <label class="pc-field"><span>Power</span><span class="pc-unit"><input type="number" step="1" min="0.1" max="100" id="pc-lp"><em>% of full</em></span></label>
               <label class="pc-field"><span>Cutting speed</span><span class="pc-unit"><input type="number" step="100" min="1" id="pc-ls"><em>mm/min</em></span></label>
               <label class="pc-field"><span>Assist gas</span><select id="pc-lgas"><option value="O2">Oxygen (O2)</option><option value="N2">Nitrogen (N2)</option><option value="Air">Air</option></select></label>
               <label class="pc-field"><span>Gas pressure</span><span class="pc-unit"><input type="number" step="0.1" min="0" id="pc-lbar"><em>bar</em></span></label>
@@ -362,8 +363,8 @@
         <div class="pc-tiles">
           <div class="pc-tile"><span class="pc-tile-label">Firmware</span><span class="pc-tile-value" id="pc-c-fw">—</span><span class="pc-tile-sub" id="pc-c-fw-sub"></span></div>
           <div class="pc-tile" data-tool-only="laser"><span class="pc-tile-label">Laser mode</span><span class="pc-tile-value" id="pc-c-lmode">—</span><span class="pc-tile-sub">$32</span></div>
-          <div class="pc-tile" data-tool-only="laser"><span class="pc-tile-label">Highest S</span><span class="pc-tile-value" id="pc-c-smax">—</span><span class="pc-tile-sub">$30 = 100% power</span></div>
-          <div class="pc-tile" data-tool-only="laser"><span class="pc-tile-label">Lowest S</span><span class="pc-tile-value" id="pc-c-smin">—</span><span class="pc-tile-sub">$31</span></div>
+          <div class="pc-tile" data-tool-only="laser"><span class="pc-tile-label">Highest S</span><span class="pc-tile-value" id="pc-c-smax">—</span><span class="pc-tile-sub" id="pc-c-smax-sub">$30 = 100% power</span></div>
+          <div class="pc-tile" data-tool-only="laser"><span class="pc-tile-label">Lowest S</span><span class="pc-tile-value" id="pc-c-smin">—</span><span class="pc-tile-sub" id="pc-c-smin-sub">$31</span></div>
           <div class="pc-tile"><span class="pc-tile-label">Plasma plugin</span><span class="pc-tile-value" id="pc-c-plugin">—</span><span class="pc-tile-sub" id="pc-c-plugin-sub"></span></div>
           <div class="pc-tile"><span class="pc-tile-label">Plasma mode</span><span class="pc-tile-value" id="pc-c-mode">—</span><span class="pc-tile-sub">$350</span></div>
           <div class="pc-tile"><span class="pc-tile-label"><span data-tool-only="plasma">Arc ok input</span><span data-tool-only="laser">Laser ready input</span></span><span class="pc-tile-value" id="pc-c-arcok">—</span><span class="pc-tile-sub">$367</span></div>
@@ -432,6 +433,7 @@
             <label class="pc-field"><span>Cutting head</span><select id="pc-l-head"><option value="raytools">Raytools</option><option value="wsx">WSX</option><option value="other">Other</option></select></label>
             <label class="pc-field"><span>Head model</span><input type="text" id="pc-l-hmodel" maxlength="40" placeholder="BM115, NC30A …"></label>
             <label class="pc-field"><span>Focus</span><select id="pc-af-method"><option value="off">Set by hand on the head</option><option value="analog">Auto focus, 0–10 V analog output</option><option value="axis">Auto focus, focus servo on an axis</option></select></label>
+            <label class="pc-field" id="pc-l-output-row" hidden><span>The laser is on</span><select id="pc-l-output"><option value="auto">Not chosen: the lower range</option><option value="main">Main spindle output ($30)</option><option value="second">Second spindle output ($730)</option></select></label>
           </div>
           <p class="pc-note" id="pc-head-hint"></p>
           <div class="pc-grid2" data-af="analog">
@@ -575,9 +577,11 @@ var PC = (function () {
   // kind: 'mode' | 'num' | 'int' | 'port'. reboot: the controller must be
   // restarted before the change works.
   var SETTINGS = [
-    { id: '32', tool: 'laser', label: 'Laser mode', kind: 'bool', help: 'On: grblHAL switches the laser off during rapid moves and M4 power follows the speed. Off: the program must switch the laser off (M5) before each rapid move; the laser program check looks for that. Off for plasma.' },
+    { id: '32', tool: 'laser', label: 'Laser mode', kind: 'bool', help: 'On: grblHAL switches the laser off during rapid moves and M4 power follows the speed. Off: the program must switch the laser off (M5) before each rapid move; the laser program check looks for that. Off for plasma. ncSender Pro sets it when you load or unload the laser with its Laser button.' },
     { id: '30', tool: 'laser', label: 'Highest S (laser power 100%)', kind: 'num', min: 1, max: 1000000, help: 'The S value that means full laser power. Programs must not use a higher S.' },
     { id: '31', tool: 'laser', label: 'Lowest S', kind: 'num', min: 0, max: 1000000, help: 'The lowest S the laser is given while it is on.' },
+    { id: '730', tool: 'laser', label: 'Second output: highest S', kind: 'num', min: 1, max: 1000000, help: 'The S value that means full power on the second spindle output. Used when the laser is wired there.' },
+    { id: '731', tool: 'laser', label: 'Second output: lowest S', kind: 'num', min: 0, max: 1000000, help: 'The lowest S given on the second spindle output while it is on.' },
     { id: '350', label: 'Plasma mode', kind: 'mode', reboot: true, help: 'How the controller handles the torch height. Up/down: an external THC gives UP and DOWN signals. Voltage: the controller reads the arc voltage itself. Arc ok: no height control, only the arc ok signal.' },
     { id: '351', label: 'THC delay', unit: 's', kind: 'num', min: 0, max: 60, help: 'Time from the start of the cut until height control begins.' },
     { id: '352', label: 'THC threshold', unit: 'V', kind: 'num', min: 0, max: 100, help: 'How far the arc voltage may drift from the target before Z is corrected (voltage mode).' },
@@ -614,9 +618,19 @@ var PC = (function () {
     return String(s);
   }
 
+  // Which S range the laser uses. Controllers with a second PWM output have
+  // $730/$731 beside $30/$31. 'auto' takes the lower of the two: a program made
+  // for the lower one can only be too weak on the other, never stronger.
+  function fullPower(main, second, output) {
+    var a = main > 0 ? main : null, b = second > 0 ? second : null;
+    if (b !== null && (output === 'second' || a === null || (output !== 'main' && b < a))) return { sMax: b, id: '730' };
+    return { sMax: a, id: '30' };
+  }
+
   // What the firmware settings say about plasma on this controller.
-  function parseFirmware(fw, tool) {
-    var out = { known: false, tool: tool === 'laser' ? 'laser' : 'plasma', plugin: false, mode: null, modeName: '', laserMode: null, reportInches: null, sMax: null, sMin: null, ports: {}, values: {}, problems: [], warnings: [] };
+  // output: the laser's spindle output, 'auto', 'main' or 'second'.
+  function parseFirmware(fw, tool, output) {
+    var out = { known: false, tool: tool === 'laser' ? 'laser' : 'plasma', plugin: false, mode: null, modeName: '', laserMode: null, reportInches: null, sMax: null, sMin: null, sId: '30', secondOutput: false, ports: {}, values: {}, problems: [], warnings: [] };
     if (!fw || !fw.settings || typeof fw.settings !== 'object') return out;
     var keys = 0;
     for (var k in fw.settings) if (Object.prototype.hasOwnProperty.call(fw.settings, k)) keys++;
@@ -631,11 +645,18 @@ var PC = (function () {
     out.laserMode = lm === null ? null : lm === 1;
     var ri = num(settingValue(fw, '13'));
     out.reportInches = ri === null ? null : (ri & 1) === 1;
-    out.sMax = num(settingValue(fw, '30'));
-    out.sMin = num(settingValue(fw, '31'));
+    var s30 = num(settingValue(fw, '30')), s730 = num(settingValue(fw, '730'));
+    var full = fullPower(s30, s730, output);
+    out.sMax = full.sMax;
+    out.sId = full.id;
+    out.secondOutput = s730 > 0;
+    out.sMin = num(settingValue(fw, full.id === '730' ? '731' : '31'));
+    var minId = full.id === '730' ? '731' : '31';
     if (out.tool === 'laser') {
       if (out.sMax === null) out.warnings.push('The controller did not report $30 (highest S), so laser power cannot be checked.');
-      else if (out.sMin !== null && out.sMin >= out.sMax) out.problems.push('The lowest S ($31 = ' + out.sMin + ') is not below the highest S ($30 = ' + out.sMax + ').');
+      else if (out.sMin !== null && out.sMin >= out.sMax) out.problems.push('The lowest S ($' + minId + ' = ' + out.sMin + ') is not below the highest S ($' + out.sId + ' = ' + out.sMax + ').');
+      if (output === 'second' && s730 === null) out.warnings.push('The laser is set to the second output, but the controller has none ($730). Choose the main output on the Devices page.');
+      else if (output !== 'main' && output !== 'second' && s30 > 0 && s730 > 0 && s30 !== s730) out.warnings.push('The controller has two spindle outputs with different power ranges ($30 = ' + s30 + ', $730 = ' + s730 + '). Choose the one the laser is on, on the Devices page. Until then full power is the lower one, S' + out.sMax + '.');
       if (out.reportInches) out.warnings.push('Positions are reported in inches ($13 = 1). Probe surface needs millimetres ($13 = 0).');
       if (!out.plugin) {
         out.warnings.push('No plasma plugin ($350 to $369): grblHAL cannot do pierce height, pierce delay, cut height or follow the height controller. Turn height control off for each material, and the program must pierce and set the height itself.');
@@ -663,7 +684,7 @@ var PC = (function () {
     }
     if (lz) return out;
     if (mode === 1 && out.ports.arcVoltage !== null && out.ports.arcVoltage < 0) out.problems.push('Voltage mode, but no arc voltage input is set ($366).');
-    if (out.laserMode) out.warnings.push('Laser mode is on ($32 = 1). Turn it off for plasma: in laser mode the torch is switched by the moves.');
+    if (out.laserMode) out.warnings.push('Laser mode is on ($32 = 1). Turn it off for plasma: in laser mode the torch is switched by the moves. In ncSender Pro, hold the Laser button to unload the laser.');
     if (out.reportInches) out.warnings.push('Positions are reported in inches ($13 = 1). Probe surface needs millimetres ($13 = 0).');
     return out;
   }
@@ -958,6 +979,7 @@ var PC = (function () {
     else out.push({ label: 'Program', state: r.warnings.length ? 'warn' : 'pass', note: r.warnings[0] || (r.stats.pierces === null ? r.info[0] : r.stats.pierces + (laser ? ' laser start' : ' pierce') + (r.stats.pierces === 1 ? '' : 's') + ', ' + r.stats.cutLengthMm + ' mm of cut') });
     out.push(opt.material ? { label: 'Material', state: 'pass', note: opt.materialName } : { label: 'Material', state: 'fail', note: 'Choose a material.' });
     if (opt.consumablesDue && opt.consumablesDue.length) out.push({ label: laser ? 'Laser source' : 'Consumables', state: 'warn', note: opt.consumablesDue.join(' and ') + ' reached the limit you set.' });
+    if (laser && fw && fw.known && fw.laserMode === false) out.push({ label: 'Laser mode', state: 'warn', note: 'Off ($32 = 0). In ncSender Pro, hold the Laser button on the main screen to load the laser. Older versions have a Laser Mode switch.' });
     var hc = laser ? heightControlIssue(fw, opt.material) : null;
     if (hc) out.push({ label: 'Height control', state: 'warn', note: hc });
     if (laser && opt.focusError) out.push({ label: 'Focus', state: 'fail', note: opt.focusError });
@@ -2956,7 +2978,7 @@ var CAM = (function () {
       if (checkAgain && !S.closed) runCheck();
     }
     var t = tool();
-    ask('check', { tool: t, materialId: S.cfg[KIT[t].sel], material: materialOf(t), laser: S.cfg.laser, sMax: S.fw.sMax, laserMode: S.fw.laserMode, plugin: S.fw.known ? S.fw.plugin : null }).then(function (j) {
+    ask('check', { tool: t, materialId: S.cfg[KIT[t].sel], material: materialOf(t), laser: S.cfg.laser, sMax: S.fw.sMax, sId: S.fw.sId, laserMode: S.fw.laserMode, plugin: S.fw.known ? S.fw.plugin : null }).then(function (j) {
       S.report = j && j.ok ? j.report : null;
       renderCheck();
       done();
@@ -3115,20 +3137,30 @@ var CAM = (function () {
 
   // ---------- controller page ----------
 
+  function parseFw(fw, t) { return PC.parseFirmware(fw, t, S.cfg ? S.cfg.laser.output : 'auto'); }
+
   // keepEdits: values typed on the Controller page and not written yet stay.
   function readFirmware(refresh, keepEdits) {
     return getJson('/api/firmware' + (refresh ? '?refresh=1' : '')).then(function (fw) {
       var before = String(S.fw.sMax) + '|' + String(S.fw.laserMode);
       if (gone()) return;
       S.fwRaw = fw;
-      S.fw = PC.parseFirmware(fw, tool());
+      S.fw = parseFw(fw, tool());
       if (!keepEdits) S.edits = {};
       // The laser power check needs $30: check again once it is known.
       if (String(S.fw.sMax) + '|' + String(S.fw.laserMode) !== before && tool() === 'laser') runCheck();
       renderController();
+      renderOutput();
       renderMaterial();
       renderMachine();
     }, function () { renderController(); });
+  }
+
+  // Only controllers with a second output, or a choice already made, need it.
+  function renderOutput() {
+    if (gone() || !S.cfg) return;
+    $('pc-l-output').value = S.cfg.laser.output;
+    $('pc-l-output-row').hidden = !S.fw.secondOutput && S.cfg.laser.output === 'auto';
   }
 
   function renderController() {
@@ -3143,9 +3175,11 @@ var CAM = (function () {
     $('pc-c-mode').className = 'pc-tile-value ' + (fw.plugin ? (fw.mode === 0 ? 'warn' : 'good') : 'off');
     $('pc-c-title').textContent = tool() === 'laser' ? 'Laser settings on the controller' : 'Plasma settings on the controller';
     $('pc-c-lmode').textContent = fw.laserMode === null ? '—' : (fw.laserMode ? 'On' : 'Off');
-    $('pc-c-lmode').className = 'pc-tile-value ' + (fw.laserMode === null ? 'off' : (fw.laserMode ? 'good' : ''));
+    $('pc-c-lmode').className = 'pc-tile-value ' + (fw.laserMode === null ? 'off' : (fw.laserMode ? 'good' : 'warn'));
     $('pc-c-smax').textContent = fw.sMax === null ? '—' : 'S' + fmt(fw.sMax, 0);
     $('pc-c-smin').textContent = fw.sMin === null ? '—' : 'S' + fmt(fw.sMin, 0);
+    $('pc-c-smax-sub').textContent = '$' + fw.sId + ' = 100% power';
+    $('pc-c-smin-sub').textContent = '$' + (fw.sId === '730' ? '731' : '31');
     var p = fw.ports.arcOk;
     $('pc-c-arcok').textContent = p === null || p === undefined ? '—' : (p < 0 ? 'None' : 'Input ' + p);
     $('pc-c-arcok').className = 'pc-tile-value ' + (p === null || p === undefined ? 'off' : (p < 0 ? 'bad' : 'good'));
@@ -3671,6 +3705,11 @@ var CAM = (function () {
     } else if (el.id === 'pc-l-extraction') {
       if (el.value === 'off' || (el.value !== 'manual' && (S.gasSwitches || []).indexOf(el.value) >= 0)) S.cfg.laser.extraction = el.value;
       saveCfg(); remake();
+    } else if (el.id === 'pc-l-output') {
+      S.cfg.laser.output = el.value === 'main' || el.value === 'second' ? el.value : 'auto';
+      saveCfg();
+      S.fw = parseFw(S.fwRaw, tool());
+      renderController(); renderMaterial(); renderMachine(); renderOutput(); remake(); runCheck();
     } else if (el.id === 'pc-l-kw') {
       var kw = Number(el.value);
       if (kw === 1 || kw === 1.5 || kw === 3 || kw === 6 || kw === 12) S.cfg.laser.sourceKw = kw;
@@ -3859,7 +3898,7 @@ var CAM = (function () {
       bs[i].classList.toggle('active', on2);
       bs[i].setAttribute('aria-pressed', on2 ? 'true' : 'false');
     }
-    S.fw = PC.parseFirmware(S.fwRaw, t);
+    S.fw = parseFw(S.fwRaw, t);
     S.edits = {};
     $('pc-page-sub').textContent = PAGES[S.page].sub();
     $('pc-new-thick').min = t === 'laser' ? '0' : '0.1';
@@ -4112,7 +4151,7 @@ var CAM = (function () {
         if (tiny) warns.push(tiny + (tiny === 1 ? ' hole is' : ' holes are') + ' smaller across than the sheet is thick (' + fmt(lm.thickness) + ' mm). Plasma does not cut such holes cleanly: drill them, or skip them with Skip holes smaller than.');
         if (made.stats.slowHoles) warns.push(made.stats.slowHoles + (made.stats.slowHoles === 1 ? ' hole is' : ' holes are') + ' cut at ' + fmt(lm.holeSpeed, 0) + ' % of the speed (under ' + fmt(lm.holeDiameter) + ' mm).');
       }
-      if (!isPlasma && !setup.g.sMaxKnown) warns.push('The controller has not reported $30 yet, so S1000 is used as full power. Read the controller on the Controller page, and the program is made again.');
+      if (!isPlasma && !setup.g.sMaxKnown) warns.push('The controller has not reported its highest S yet, so S1000 is used as full power. Read the controller on the Controller page, and the program is made again.');
       if (!isPlasma && !setup.plugin && S.cfg.cam.usePlugin === 'auto' && !S.fw.known) warns.push('The controller has not been read yet, so the program is made to pierce by itself. Read the controller on the Controller page, and the program is made again.');
       if (!isPlasma && setup.plugin && setup.mat.mode === 'M4') warns.push('With the plasma plugin the program uses M3 (constant power) throughout.');
       if (!isPlasma && !setup.plugin && lm.thc) warns.push('Programs made without the plasma plugin keep the head at the cut height above Z0; the height controller does not follow the sheet. Probe the sheet first.');
@@ -4209,6 +4248,7 @@ var CAM = (function () {
     $('pc-p-plate').value = c.laser.probeOffset;
     $('pc-p-lretract').value = c.laser.retract;
     $('pc-l-kw').value = String(c.laser.sourceKw);
+    renderOutput();
     $('pc-l-head').value = c.laser.head;
     $('pc-l-hmodel').value = c.laser.headModel;
     var af = c.laser.autofocus;

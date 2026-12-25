@@ -1064,6 +1064,38 @@ for (const [name, program, loads] of [
   await close(o);
 }
 
+// ---------- 0.6.0 ----------
+{
+  const o = await open({ fw: { '30': '24000', '32': '0', '730': '1000', '731': '0' }, settings: { tool: 'laser' }, program: SAMPLE_LASER });
+  await until(async () => /two spindle outputs/.test(await text(o.page, '#pc-ready')));
+  check('two outputs: Ready to cut asks which one, and how to load the laser', /two spindle outputs/.test(await text(o.page, '#pc-ready')) && /hold the Laser button/.test(await text(o.page, '#pc-ready')), await text(o.page, '#pc-ready'));
+  check('and the lower range is full power', /S1000 of S1000/.test(await text(o.page, '#pc-l-power-sub')), await text(o.page, '#pc-l-power-sub'));
+  await nav(o.page, 'devices');
+  await o.page.$eval('#pc-l-output', (e) => e.scrollIntoView({ block: 'center' }));
+  await shot(o.page, 'laser-output');
+  await o.page.selectOption('#pc-l-output', 'main');
+  await until(() => o.sim.cfg.laser.output === 'main');
+  await nav(o.page, 'cut');
+  check('main output chosen: S24000 is full power, the program check follows', /of S24000/.test(await text(o.page, '#pc-l-power-sub')) && await until(async () => /4\.2/.test(await text(o.page, '#pc-check')), 3000), await text(o.page, '#pc-check'));
+  await nav(o.page, 'devices');
+  await o.page.selectOption('#pc-l-output', 'second');
+  await until(() => o.sim.cfg.laser.output === 'second');
+  await nav(o.page, 'controller');
+  check('second output: the Controller page shows $730', /\$730/.test(await text(o.page, '#pc-c-smax-sub')) && (await text(o.page, '#pc-c-smax')) === 'S1000' && !!(await o.page.$('[data-set="730"]')));
+  o.sim.fw['32'] = '1'; // ncSender loads the laser
+  await nav(o.page, 'cut');
+  await o.page.click('#pc-recheck');
+  check('laser loaded in ncSender: Check again clears both warnings', await until(async () => !/hold the Laser button|two spindle/.test(await text(o.page, '#pc-ready')), 3000), await text(o.page, '#pc-ready'));
+  check('0.6.0: no page errors', o.errors.length === 0, o.errors);
+  await close(o);
+}
+{
+  const o = await open({ fw: { '32': '1' }, settings: { tool: 'laser' } });
+  await nav(o.page, 'devices');
+  check('one output: nothing to choose', !(await o.page.isVisible('#pc-l-output')));
+  await close(o);
+}
+
 await browser.close();
 const failed = results.filter((r) => !r[1]);
 console.log('\n' + (results.length - failed.length) + ' of ' + results.length + ' end-to-end checks passed');

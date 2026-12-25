@@ -16,7 +16,7 @@
  * starts a job.
  */
 
-var PC_VERSION = '0.5.2';
+var PC_VERSION = '0.6.0';
 var STORAGE_VERSION = 1;
 var HISTORY_MAX = 20;
 var DRY_RUN_HEADER = '(Plasma & Laser Control dry run: torch and laser commands removed)';
@@ -377,6 +377,8 @@ function sanitizeLaserConfig(rawLaser) {
       qAt0V: num(af.qAt0V, 0, -100000, 100000),
       qAt10V: num(af.qAt10V, 10, -100000, 100000)
     },
+    // Which of the controller's spindle outputs fires the laser.
+    output: laser.output === 'main' || laser.output === 'second' ? laser.output : 'auto',
     probeOffset: num(laser.probeOffset, 0, 0, 50),
     retract: num(laser.retract, 5, 1, 100),
     gas: gas,
@@ -794,12 +796,23 @@ function gasIsOn(st, sw) {
   return true;
 }
 
+// Which S range the laser uses. Controllers with a second PWM output have
+// $730/$731 beside $30/$31. 'auto' takes the lower of the two: a program made
+// for the lower one can only be too weak on the other, never stronger.
+function fullPower(main, second, output) {
+  var a = typeof main === 'number' && main > 0 ? main : null;
+  var b = typeof second === 'number' && second > 0 ? second : null;
+  if (b !== null && (output === 'second' || a === null || (output !== 'main' && b < a))) return { sMax: b, id: '730' };
+  return { sMax: a, id: '30' };
+}
+
 // Metal cutting with a fiber laser. opts.sMax: the controller's highest S
 // ($30), opts.laserMode: $32 (true, false or null when not known), opts.gas:
 // how each gas is switched ({ O2: 'M8', N2: 'P2', Air: 'manual' }).
 function validateLaser(content, material, opts) {
   opts = opts || {};
   var sMax = typeof opts.sMax === 'number' && opts.sMax > 0 ? opts.sMax : null;
+  var sId = opts.sId === '730' ? '730' : '30';
   var laserMode = opts.laserMode === true || opts.laserMode === false ? opts.laserMode : null;
   // Whether the controller has grblHAL's plasma plugin, which pierces itself.
   var plugin = opts.plugin === true || opts.plugin === false ? opts.plugin : null;
@@ -903,7 +916,7 @@ function validateLaser(content, material, opts) {
   else if (starts === 0) report.errors.push('No laser-on command (M3 or M4) was found, so this program never fires the laser.');
   if (!hasMotion) report.errors.push('The program has no moves.');
   if (comp.count) report.errors.push('Cutter compensation (G41/G42) on line ' + lineNumbers(comp) + ': grblHAL does not support it. Apply the kerf in your CAM program instead.');
-  if (overS.count) report.errors.push('S above the controller\'s highest value ($30 = ' + fmt(sMax) + ') on line ' + lineNumbers(overS) + '. The laser runs at full power there, whatever the program meant.');
+  if (overS.count) report.errors.push('S above the controller\'s highest value ($' + sId + ' = ' + fmt(sMax) + ') on line ' + lineNumbers(overS) + '. The laser runs at full power there, whatever the program meant.');
   if (rapidOn.count) report.errors.push('Rapid moves (G0) with the laser on, on line ' + lineNumbers(rapidOn) + ', and laser mode is off ($32 = 0): the beam stays on during them and cuts across the sheet. Switch the laser off (M5) before each rapid move.');
   reportArcs(report, content, badArc, fullArc);
   if (noDwell.count && !dry) report.warnings.push('No pierce dwell (G4) before cutting on line ' + lineNumbers(noDwell) + '. ' + (material.thc ? 'The controller has no plasma plugin' : 'Height control is off for this material') + ', so the program has to pierce: hold for about ' + fmt(material.pierceDelay) + ' s after switching the laser on.');
@@ -939,7 +952,7 @@ function gasName(g) { return g === 'O2' ? 'oxygen' : g === 'N2' ? 'nitrogen' : '
 function checkProgram(content, cfg, opts) {
   if (cfg && cfg.tool === 'laser') {
     var lm = opts && opts.materialId ? findLaserMaterial(cfg, opts.materialId) : selectedLaserMaterial(cfg);
-    return validateLaser(content, lm, { sMax: opts && opts.sMax, laserMode: opts ? opts.laserMode : null, plugin: opts ? opts.plugin : null, gas: cfg.laser ? cfg.laser.gas : null });
+    return validateLaser(content, lm, { sMax: opts && opts.sMax, sId: opts && opts.sId, laserMode: opts ? opts.laserMode : null, plugin: opts ? opts.plugin : null, gas: cfg.laser ? cfg.laser.gas : null });
   }
   var pm = opts && opts.materialId ? findMaterial(cfg, opts.materialId) : selectedMaterial(cfg);
   var r = validateProgram(content, pm);
@@ -1030,7 +1043,7 @@ function blankUsage() {
     var k = CONSUMABLE_KEYS[i];
     c[k] = { pierces: 0, arcSec: 0, replacedAt: null, limitPierces: DEFAULT_LIMITS[k].pierces, limitArcMin: DEFAULT_LIMITS[k].arcMin, warned: false };
   }
-  return { v: STORAGE_VERSION, total: { pierces: 0, arcSec: 0, jobs: 0 }, laserTotal: { sec: 0, jobs: 0 }, consumables: c, history: [], lastCheck: null, sMax: null, laserMode: null, plugin: null };
+  return { v: STORAGE_VERSION, total: { pierces: 0, arcSec: 0, jobs: 0 }, laserTotal: { sec: 0, jobs: 0 }, consumables: c, history: [], lastCheck: null, sMax: null, sId: '30', laserMode: null, plugin: null };
 }
 
 // A saved check the window can show; anything else is left out.
@@ -1077,6 +1090,7 @@ function loadUsage() {
   }
   if (goodCheck(u.lastCheck)) base.lastCheck = u.lastCheck;
   base.sMax = num(u.sMax, null, 1, 1000000);
+  base.sId = u.sId === '730' ? '730' : '30';
   base.laserMode = u.laserMode === true || u.laserMode === false ? u.laserMode : null;
   base.plugin = u.plugin === true || u.plugin === false ? u.plugin : null;
   return base;
@@ -1135,6 +1149,23 @@ function addUsage(u, used, file, completed, now, tool) {
   return due;
 }
 
+// The controller's settings as ncSender knows them now. ncSender switches laser
+// mode ($32) itself when the laser is loaded or unloaded, so what the window
+// saw last may be out of date. What ncSender cannot tell keeps its saved value.
+function liveFirmware(u, cfg) {
+  var out = { sMax: u.sMax, sId: u.sId, laserMode: u.laserMode, plugin: u.plugin };
+  if (typeof pluginContext.getFirmwareSetting !== 'function') return out;
+  try {
+    var mode = pluginContext.getFirmwareSetting('32');
+    if (typeof mode !== 'number') return out;
+    out.laserMode = mode === 1;
+    out.plugin = typeof pluginContext.getFirmwareSetting('350') === 'number';
+    var full = fullPower(pluginContext.getFirmwareSetting('30'), pluginContext.getFirmwareSetting('730'), cfg.laser ? cfg.laser.output : 'auto');
+    if (full.sMax !== null) { out.sMax = full.sMax; out.sId = full.id; }
+  } catch (e) { /* the saved values are used */ }
+  return out;
+}
+
 // ---------- ncSender hooks ----------
 
 function onSettingsApplied(settings) {
@@ -1146,7 +1177,7 @@ function onGcodeProgramLoad(content, context, settings) {
     var cfg = settings || CFG || buildInitialConfig({});
     if (!cfg.checkOnLoad) return content;
     var u = loadUsage();
-    var report = checkProgram(content, cfg, { sMax: u.sMax, laserMode: u.laserMode, plugin: u.plugin });
+    var report = checkProgram(content, cfg, liveFirmware(u, cfg));
     var file = context && context.filename ? String(context.filename) : '';
     u.lastCheck = { at: Date.now(), file: text(file, '', 120), report: report };
     saveUsage(u);
@@ -1200,7 +1231,7 @@ function handleRequest(p) {
     var prog = pluginContext.getProgram();
     u = loadUsage();
     var sMax = num(p.sMax, null, 1, 1000000);
-    if (sMax !== null) u.sMax = sMax;
+    if (sMax !== null) { u.sMax = sMax; u.sId = p.sId === '730' ? '730' : '30'; }
     if (p.laserMode === true || p.laserMode === false) u.laserMode = p.laserMode;
     if (p.plugin === true || p.plugin === false) u.plugin = p.plugin;
     if (!prog || typeof prog.text !== 'string') { saveUsage(u); return { ok: true, report: null }; }
@@ -1215,7 +1246,9 @@ function handleRequest(p) {
       p.materialId = sent.id;
     }
     if (tool === 'laser' && p.laser && typeof p.laser === 'object') view.laser = sanitizeLaserConfig(p.laser);
-    var report = checkProgram(prog.text, view, { materialId: p.materialId ? String(p.materialId) : '', sMax: u.sMax, laserMode: u.laserMode, plugin: u.plugin });
+    // ncSender's own values are newer than what the open window read.
+    var live = liveFirmware(u, view);
+    var report = checkProgram(prog.text, view, { materialId: p.materialId ? String(p.materialId) : '', sMax: live.sMax, sId: live.sId, laserMode: live.laserMode, plugin: live.plugin });
     u.lastCheck = { at: Date.now(), file: (u.lastCheck && u.lastCheck.file) || '', report: report };
     saveUsage(u);
     return { ok: true, report: report, stamp: prog.stamp };

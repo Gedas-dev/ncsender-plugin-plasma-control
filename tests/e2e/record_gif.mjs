@@ -17,7 +17,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 const DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'pc-gif-'));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const sim = await new Sim({ program: null, fw: { 32: '1' }, settings: { tool: 'laser', machineName: 'CNC table', thcName: 'External THC', cutterName: 'Air plasma 50 A', laserName: 'Fiber 1.5 kW', laser: { head: 'raytools', headModel: 'BM115' } } }).start();
+const sim = await new Sim({ program: null, fw: { 30: '24000', 32: '1', 730: '1000', 731: '0' }, settings: { tool: 'laser', machineName: 'CNC table', thcName: 'External THC', cutterName: 'Air plasma 50 A', laserName: 'Fiber 1.5 kW', laser: { head: 'raytools', headModel: 'BM115' } } }).start();
 const browser = await playwright.chromium.launch().catch(() => playwright.chromium.launch({ channel: 'chrome' }));
 const page = await browser.newPage({ viewport: { width: 1280, height: 880 } });
 await page.goto('http://127.0.0.1:' + sim.port + '/');
@@ -65,6 +65,12 @@ await pointAt('#pc-l-kw');
 await page.selectOption('#pc-l-kw', '1.5');
 await sleep(500);
 await frame(3);
+await caption('Laser on either spindle output');
+await pointAt('#pc-l-output');
+await page.selectOption('#pc-l-output', 'second');
+await sleep(500);
+await frame(3);
+await caption('Starting materials for 1 to 12 kW lasers');
 await scrollTo('#pc-l-kwload', 1);
 await click('#pc-l-kwload', 2);
 await click('#pc-modal-yes', 3);

@@ -114,6 +114,7 @@ export class Sim {
           set: (v) => { self.storage = JSON.parse(JSON.stringify(v)); return true; }
         },
         getProgram: () => (self.programText === null ? null : { text: self.programText, lineSec: self.lineSec(), stamp: String(self.job && self.job.loadedAt) }),
+        getFirmwareSetting: (id) => { const v = self.fw[String(id).replace('$', '')]; return v === undefined || v === '' || !isFinite(Number(v)) ? null : Number(v); },
         getServerState: () => ({ machineStatus: self.status, jobStatus: self.job ? self.job.status : null, line: self.job ? self.job.currentLine : 0, connected: self.connected }),
         showNotice: (title, message, details) => { self.notices.push({ title, message, details }); },
         log: () => { throw new Error('pluginContext.log must not be used'); }
