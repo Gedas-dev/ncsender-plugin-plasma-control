@@ -832,9 +832,22 @@ test('buttons: Close is a standard button, last in the top bar, above a question
   assert.strictEqual(HTML.match(/id="pc-close"/g).length, 1);
   const css = HTML.slice(0, HTML.indexOf('</style>'));
   for (const rule of css.match(/\.pc-close[^{]*\{[^}]*\}/g)) assert(!/height|padding|font/.test(rule), 'no size of its own: ' + rule);
-  const z = (sel) => +new RegExp('\\' + sel + ' \\{[^}]*z-index: (\\d+)').exec(css)[1];
+  // Every rule is scoped to #pc-root (see the ncSender styles test).
+  const z = (sel) => +new RegExp('#pc-root \\' + sel + ' ?\\{[^}]*z-index: (\\d+)').exec(css)[1];
   assert(z('.pc-close') > z('.pc-modal'), 'a question does not cover Close');
-  for (const sel of ['.pc-btn', '.pc-go']) { const rule = new RegExp('\\n  \\' + sel + ' \\{[^}]*\\}').exec(css)[0]; assert(/min-height: 44px; padding: 10px 16px/.test(rule) && /font-size: 0\.92rem/.test(rule), rule); }
+  for (const sel of ['.pc-btn', '.pc-go']) { const rule = new RegExp('\\n  #pc-root \\' + sel + ' ?\\{[^}]*\\}').exec(css)[0]; assert(/min-height: 44px; padding: 10px 16px/.test(rule) && /font-size: 0\.92rem/.test(rule), rule); }
+});
+
+test('ncSender styles: every style rule is scoped to #pc-root, so ncSender\'s dialog styles cannot repaint the window', () => {
+  const css = HTML.slice(HTML.indexOf('<style>') + 7, HTML.indexOf('</style>')).replace(/\/\*[\s\S]*?\*\//g, '');
+  const selectors = [];
+  css.replace(/([^{}]+)\{[^{}]*\}/g, (all, sel) => { selectors.push(sel.trim()); return all; });
+  assert(selectors.length > 150, selectors.length);
+  for (const sel of selectors) for (const part of sel.split(/,(?![^(]*\))/)) assert(/^\s*#pc-root\b/.test(part), 'not scoped: ' + part.trim());
+  assert(!/(^|[\s,}])\.pc-root\b/.test(css), 'no .pc-root left as a selector');
+  assert(/id="pc-root"/.test(HTML), 'the window root has the id');
+  // The reset for what ncSender sets and the window does not.
+  for (const el of ['button', 'p', 'label', 'pre']) assert(new RegExp('#pc-root ' + el + '\\{[^}]*revert').test(css), el);
 });
 
 test('dry run: codes straight after a comment come out; macros, split and calculated codes are refused', () => {

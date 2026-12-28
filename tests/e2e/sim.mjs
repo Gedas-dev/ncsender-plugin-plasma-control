@@ -16,10 +16,27 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const PLUGIN_ID = 'com.gedasdev.plasmacontrol';
 
-export const THEME = `
+export // Copied from ncSender's src/NcSender.Client/src/components/PluginDialog.vue
+// (scoped :deep rules, as Vue compiles them) and from PluginsTab.vue's page
+// for the settings panel. Plugin windows must look right under both.
+const HOST_DIALOG_CSS = `
+.plugin-dialog-content[data-v-5f3a] h1, .plugin-dialog-content[data-v-5f3a] h2, .plugin-dialog-content[data-v-5f3a] h3,
+.plugin-dialog-content[data-v-5f3a] h4, .plugin-dialog-content[data-v-5f3a] h5, .plugin-dialog-content[data-v-5f3a] h6 { margin-top: 0; color: var(--color-text-primary); }
+.plugin-dialog-content[data-v-5f3a] p { margin: var(--gap-sm) 0; line-height: 1.5; }
+.plugin-dialog-content[data-v-5f3a] pre { background: var(--color-surface-muted); padding: var(--gap-sm); border-radius: var(--radius-small); overflow-x: auto; font-family: 'JetBrains Mono', monospace; font-size: 0.85rem; }
+.plugin-dialog-content[data-v-5f3a] button { background: var(--color-accent); color: white; border: none; padding: var(--gap-sm) var(--gap-md); border-radius: var(--radius-small); cursor: pointer; font-weight: 500; transition: opacity 0.2s ease; }
+.plugin-dialog-content[data-v-5f3a] button:hover { opacity: 0.9; }`;
+const HOST_SETTINGS_CSS = `
+textarea, input[type="text"], input[type="number"] { background: var(--color-surface) !important; border: 1px solid var(--color-border) !important; border-radius: var(--radius-small) !important;
+  color: var(--color-text-primary) !important; padding: 8px 12px !important; width: 100% !important; font-family: inherit !important; font-size: 14px !important; }
+textarea:focus, input:focus { outline: none !important; border-color: var(--color-accent) !important; }
+label { display: block; margin-bottom: 8px; font-weight: 500; color: var(--color-text-primary); }
+h1, h2, h3, h4 { color: var(--color-text-primary); margin-top: 0; }`;
+
+const THEME = `
 :root { --color-bg:#12151c; --color-surface:#1f2430; --color-surface-muted:#262c3a; --color-border:#3a4254;
   --color-text-primary:#e6e9ef; --color-text-secondary:#9aa3b5; --color-accent:#4a90e2;
-  --color-success:#43a047; --color-danger:#e53935; }
+  --color-success:#43a047; --color-danger:#e53935; --radius-small:10px; --gap-sm:16px; --gap-md:24px; }
 html,body { margin:0; min-height:100%; background:#12151c; font-family:-apple-system,'Segoe UI',sans-serif; }
 .app-bar { height:44px; background:#181c25; border-bottom:1px solid #2b3140; color:#9aa3b5; display:flex; align-items:center; padding:0 16px; font-size:14px; }
 .app-bar b { color:#e6e9ef; margin-right:18px; }
@@ -269,8 +286,11 @@ export class Sim {
       const p = url.pathname;
       if (p === '/') {
         const html = fs.readFileSync(path.join(ROOT, 'plugin', 'config.html'), 'utf8').replace(/__SERVER_PORT__/g, String(this.port));
-        return send(200, `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>${THEME}</style></head><body>
-<div class="app-bar"><b>ncSender</b> Simulated machine</div><div class="backdrop"><div class="dlg"><div class="dlg-head">Plasma &amp; Laser Control <span>×</span></div><div id="dlg-body">${html}</div></div></div>
+        // ncSender's own styles for plugin windows: the tools menu opens the
+        // window in PluginDialog.vue, Settings > Plugins in a page of its own.
+        const host = url.searchParams.get('host') === 'settings' ? HOST_SETTINGS_CSS : HOST_DIALOG_CSS;
+        return send(200, `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>${THEME}</style><style>${host}</style></head><body>
+<div class="app-bar"><b>ncSender</b> Simulated machine</div><div class="backdrop"><div class="dlg"><div class="dlg-head">Plasma &amp; Laser Control <span>×</span></div><div id="dlg-body" class="plugin-dialog-content" data-v-5f3a>${html}</div></div></div>
 <script>
 (function(){ var es = new EventSource('/sim/stream'); es.onmessage = function(e){ var d = JSON.parse(e.data); window.postMessage(d, '*'); };
   window.__closed = false; window.addEventListener('message', function(e){ if (e.data && e.data.type === 'close-plugin-dialog') { window.__closed = true; var b = document.getElementById('dlg-body'); b.parentNode.removeChild(b); } });

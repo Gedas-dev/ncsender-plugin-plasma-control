@@ -37,7 +37,7 @@ async function open(simOpts = {}, viewport = { width: 1400, height: 950 }) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
-  await page.goto('http://127.0.0.1:' + sim.port + '/');
+  await page.goto('http://127.0.0.1:' + sim.port + '/' + (simOpts.host === 'settings' ? '?host=settings' : ''));
   await page.waitForFunction(() => document.getElementById('pc-version').textContent.indexOf('0.') > 0 || !document.getElementById('pc-offline').hidden, null, { timeout: 8000 });
   await sleep(400);
   return { sim, page, errors };
@@ -801,6 +801,38 @@ browser = await chromium.launch().catch(() => chromium.launch({ channel: 'chrome
   const w2 = await np.page.$$eval('#pc-g-warns li', (l) => l.map((x) => x.textContent).join(' | '));
   check('plasma without the plasma plugin: no program, and the reason', await np.page.isDisabled('#pc-g-load') && /need grblHAL's plasma plugin/.test(w2), w2);
   await close(np);
+}
+
+// ---------- ncSender's own styles do not change the window ----------
+// ncSender paints every button in a plugin dialog blue, sets paragraph and
+// heading margins, and on its settings page forces input styles with
+// !important. The window must look the same under both.
+for (const host of ['dialog', 'settings']) {
+  const o = await open({ settings: { tool: 'laser' }, host });
+  const { page } = o;
+  await page.click('#pc-layer summary');
+  await page.click('#pc-lstage-add');
+  const st = await page.evaluate(() => {
+    const cs = (sel, prop) => { const e = document.querySelector(sel); return e ? getComputedStyle(e)[prop] : null; };
+    return {
+      toolOff: cs('#pc-tool [data-tool="plasma"]', 'backgroundColor'), toolOffColor: cs('#pc-tool [data-tool="plasma"]', 'color'),
+      toolOn: cs('#pc-tool [data-tool="laser"]', 'backgroundColor'),
+      nav: cs('.pc-nav-btn:not(.active)', 'backgroundColor'), navWeight: cs('.pc-nav-btn:not(.active)', 'fontWeight'),
+      btn: cs('#pc-recheck', 'backgroundColor'), btnBorder: cs('#pc-recheck', 'borderTopStyle'), btnRadius: cs('#pc-recheck', 'borderTopLeftRadius'),
+      chip: cs('.pc-chip:not(.active)', 'backgroundColor'), go: cs('#pc-go', 'backgroundImage'),
+      noteMargin: cs('.pc-note', 'marginTop'), inputPad: cs('#pc-lpd', 'paddingLeft'), inputBorder: cs('#pc-lpd', 'borderTopStyle'), inputBg: cs('#pc-lpd', 'backgroundColor'),
+      stagePad: cs('#pc-lstages input[data-k="height"]', 'paddingLeft'), fieldLabel: cs('.pc-field', 'marginBottom')
+    };
+  });
+  const blue = 'rgb(74, 144, 226)';
+  check('ncSender ' + host + ' styles: the inactive tool is not a blue button, buttons, chips and the side menu keep their own look',
+    st.toolOff === 'rgba(0, 0, 0, 0)' && st.toolOffColor === 'rgb(154, 163, 181)' && st.toolOn === 'rgb(34, 211, 238)' && st.nav === 'rgba(0, 0, 0, 0)' && st.navWeight === '400' &&
+    st.btn === 'rgb(38, 44, 58)' && st.btnBorder === 'solid' && st.btnRadius === '8px' && st.chip === 'rgb(38, 44, 58)' && /linear-gradient/.test(st.go), st);
+  check('ncSender ' + host + ' styles: inputs, notes and labels keep their own spacing',
+    st.inputPad === '10px' && st.inputBorder === 'solid' && st.inputBg === 'rgb(38, 44, 58)' && st.stagePad === '2px' && st.fieldLabel === '0px' && st.noteMargin === '0px', st);
+  if (SHOTS) await shot(page, 'host-' + host);
+  check('ncSender ' + host + ' styles: no page errors', o.errors.length === 0, o.errors);
+  await close(o);
 }
 
 // ---------- every page at many screen sizes ----------

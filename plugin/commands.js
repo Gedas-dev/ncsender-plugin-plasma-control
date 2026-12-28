@@ -16,7 +16,7 @@
  * starts a job.
  */
 
-var PC_VERSION = '0.6.1';
+var PC_VERSION = '0.6.2';
 var STORAGE_VERSION = 1;
 var HISTORY_MAX = 20;
 var DRY_RUN_HEADER = '(Plasma & Laser Control dry run: torch and laser commands removed)';
