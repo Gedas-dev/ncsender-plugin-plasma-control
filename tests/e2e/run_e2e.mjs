@@ -1064,6 +1064,14 @@ for (const [name, program, loads] of [
   await close(o);
 }
 
+// ---------- 0.6.1 ----------
+{
+  const o = await open({ fw: { '30': '24000', '32': '0', '730': '1000', '731': '0' }, settings: { tool: 'laser' }, program: 'G21 G90\nT10 M6\nG0 Z5\nM3 S18000\nG0 X0 Y0\nG1 Z-6 F500\nG1 X90 F2500\nG0 Z5\nM5\nM30' });
+  check('router program: the Cut page says it is taken as a router job', await until(async () => /looks like a router program/.test(await text(o.page, '#pc-check')), 4000), await text(o.page, '#pc-check'));
+  await o.page.$eval('#pc-check', (e) => e.scrollIntoView({ block: 'center' })); await shot(o.page, 'router-program');
+  check('0.6.1: no page errors', o.errors.length === 0, o.errors);
+  await close(o);
+}
 // ---------- 0.6.0 ----------
 {
   const o = await open({ fw: { '30': '24000', '32': '0', '730': '1000', '731': '0' }, settings: { tool: 'laser' }, program: SAMPLE_LASER });

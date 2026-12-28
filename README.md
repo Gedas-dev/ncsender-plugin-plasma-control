@@ -2,7 +2,7 @@
 
 ### Plasma & Laser Control for ncSender
 
-**Version 0.6.0** · [Download the latest release](https://github.com/Gedas-dev/ncsender-plugin-plasma-control/releases/latest)
+**Version 0.6.1** · [Download the latest release](https://github.com/Gedas-dev/ncsender-plugin-plasma-control/releases/latest)
 
 An [ncSender](https://github.com/siganberg/ncSender) plugin for running a CNC **plasma table** or a **fiber laser cutting metal** (1 kW to 12 kW) with **grblHAL**. Both use grblHAL's **plasma plugin** for pierce height, pierce delay, cut height and height control: a plasma THC, or the fiber laser's capacitive height controller, gives UP and DOWN signals. It works with any grblHAL board; it is not tied to one board, cutter, THC, laser source or cutting head. Raytools and WSX cutting heads are supported for auto focus.
 
@@ -42,6 +42,7 @@ Version 0.1.0 was called Plasma Control. The plugin's id is unchanged, so it upd
   - **Raytools** auto-focus heads through a focus controller such as the ETC_F100 (BM111, BM114S, BM115) take the focus as 0 to 10 V. Plasma & Laser Control sets it on a grblHAL analog output with `M68 E<n> Q<value>`, scaled by the focus at 0 V and at 10 V and the Q values that give those voltages on your board. The BM115's range is ±22.5 mm with a 150 mm lens and ±40 mm with a 200 mm lens.
   - **Raytools BM109, BM110 and BM111** with their own servo drive on step and direction, and **WSX** auto-focus heads (NC30, NC60 and similar), move the focus lens with a servo drive. Wire it as an extra grblHAL axis, home it, and Plasma & Laser Control moves it in machine coordinates with `G53 G0 <axis><position>`.
   - A focus outside the range you set is refused, and nothing is sent.
+- **Router programs are left alone:** when the controller has laser mode off ($32 = 0) and the program plunges into the material or changes tools, no notice is shown when it loads and the job is not counted as laser time. A program with M4 is always taken as a laser program.
 - **Laser program check:** every program is checked as it loads. It reports:
   - a program with no M3 or M4;
   - S above full power ($30 or $730), where the laser runs at full power whatever the program meant;

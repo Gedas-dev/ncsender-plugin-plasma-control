@@ -16,7 +16,7 @@
  * starts a job.
  */
 
-var PC_VERSION = '0.6.0';
+var PC_VERSION = '0.6.1';
 var STORAGE_VERSION = 1;
 var HISTORY_MAX = 20;
 var DRY_RUN_HEADER = '(Plasma & Laser Control dry run: torch and laser commands removed)';
@@ -806,6 +806,26 @@ function fullPower(main, second, output) {
   return { sMax: a, id: '30' };
 }
 
+// Signs of a router program, gathered while a program is read: a tool change,
+// a cut fed down below Z0, or a plunge of 3 mm or more with an S the laser does
+// not have. A laser stays above the sheet. M4 is how a laser is switched on.
+function newSigns() { return { m4: false, m6: false, below: false, plunge: false, overS: false }; }
+function readSigns(g, st, ev, sMax) {
+  if (ev.m4) g.m4 = true;
+  if (ev.m6) g.m6 = true;
+  if (sMax && ev.sWord && st.s > sMax + 1e-6) g.overS = true;
+  if (ev.moved && st.torch && st.motion !== 0 && ev.zWord && ev.tz < ev.fz) {
+    var mm = st.inch ? 25.4 : 1;
+    if (ev.tz * mm < -0.05) g.below = true;
+    if ((ev.fz - ev.tz) * mm >= 3) g.plunge = true;
+  }
+}
+// Only with laser mode off as the controller has it now, never on a saved value:
+// a laser program that is loaded with laser mode off must still be warned about.
+function isRouterJob(g, live) {
+  return !!(live && live.now && live.laserMode === false && !g.m4 && (g.m6 || g.below || (g.plunge && g.overS)));
+}
+
 // Metal cutting with a fiber laser. opts.sMax: the controller's highest S
 // ($30), opts.laserMode: $32 (true, false or null when not known), opts.gas:
 // how each gas is switched ({ O2: 'M8', N2: 'P2', Air: 'manual' }).
@@ -832,7 +852,7 @@ function validateLaser(content, material, opts) {
   var wasOn = false, piercing = false, dwelled = false, cutSincePierce = false;
   // Height control needs the plasma plugin: without it the program pierces.
   var wantDwell = !!(material && material.pierceDelay > 0 && (!material.thc || plugin === false));
-  var litDwell = false, darkLine = 0;
+  var litDwell = false, darkLine = 0, signs = newSigns();
   // In laser mode grblHAL gives the laser no power while the motion mode is
   // G0, also standing still after M3, and none with M4 while standing still.
   function startedDark() {
@@ -866,6 +886,7 @@ function validateLaser(content, material, opts) {
     }
     if (ev.programEnd) ended = true;
     if (ev.sWord && sMax !== null && st.s > sMax + 1e-6) hit(overS, ev.line);
+    readSigns(signs, st, ev, sMax);
     if (ev.moved) {
       hasMotion = true;
       if (st.torch && st.motion === 0 && laserMode === false) hit(rapidOn, ev.line);
@@ -912,6 +933,8 @@ function validateLaser(content, material, opts) {
   if (bestS !== null && sMax !== null) report.stats.power = Math.round(bestS / sMax * 1000) / 10;
 
   var dry = report.dryRunCopy;
+  report.router = !dry && isRouterJob(signs, opts);
+  if (report.router) report.info.push('Laser mode is off ($32 = 0) and this looks like a router program. Then no notice is shown when it loads, and it is not counted as laser time. What is listed here only matters if you cut it with the laser.');
   if (dry) report.info.push('This is a dry-run copy: the laser commands were taken out, so the laser will not fire.');
   else if (starts === 0) report.errors.push('No laser-on command (M3 or M4) was found, so this program never fires the laser.');
   if (!hasMotion) report.errors.push('The program has no moves.');
@@ -952,7 +975,7 @@ function gasName(g) { return g === 'O2' ? 'oxygen' : g === 'N2' ? 'nitrogen' : '
 function checkProgram(content, cfg, opts) {
   if (cfg && cfg.tool === 'laser') {
     var lm = opts && opts.materialId ? findLaserMaterial(cfg, opts.materialId) : selectedLaserMaterial(cfg);
-    return validateLaser(content, lm, { sMax: opts && opts.sMax, sId: opts && opts.sId, laserMode: opts ? opts.laserMode : null, plugin: opts ? opts.plugin : null, gas: cfg.laser ? cfg.laser.gas : null });
+    return validateLaser(content, lm, { sMax: opts && opts.sMax, sId: opts && opts.sId, laserMode: opts ? opts.laserMode : null, now: !!(opts && opts.now), plugin: opts ? opts.plugin : null, gas: cfg.laser ? cfg.laser.gas : null });
   }
   var pm = opts && opts.materialId ? findMaterial(cfg, opts.materialId) : selectedMaterial(cfg);
   var r = validateProgram(content, pm);
@@ -1102,18 +1125,19 @@ function saveUsage(u) {
 
 // Pierces (laser starts) and torch (beam) seconds of lines 1..upto (all
 // lines when upto is 0), with lineSec[i] the time of line i + 1.
-function countUsage(content, lineSec, upto) {
-  var pierces = 0, arcSec = 0, wasOn = false;
+function countUsage(content, lineSec, upto, sMax) {
+  var pierces = 0, arcSec = 0, wasOn = false, signs = newSigns();
   var hasSec = !!lineSec && typeof lineSec === 'object' && typeof lineSec.length === 'number';
   var read = scanProgram(content, upto > 0 ? upto : 0, function (st, ev) {
     if (ev.torchOn && !wasOn) pierces++;
+    readSigns(signs, st, ev, sMax);
     if (st.torch && hasSec) {
       var sec = lineSec[ev.line - 1];
       if (typeof sec === 'number' && isFinite(sec) && sec > 0) arcSec += sec;
     }
     wasOn = st.torch;
   });
-  return { pierces: pierces, arcSec: Math.round(arcSec * 10) / 10, read: read };
+  return { pierces: pierces, arcSec: Math.round(arcSec * 10) / 10, read: read, signs: signs };
 }
 
 function overLimit(c) {
@@ -1153,12 +1177,13 @@ function addUsage(u, used, file, completed, now, tool) {
 // mode ($32) itself when the laser is loaded or unloaded, so what the window
 // saw last may be out of date. What ncSender cannot tell keeps its saved value.
 function liveFirmware(u, cfg) {
-  var out = { sMax: u.sMax, sId: u.sId, laserMode: u.laserMode, plugin: u.plugin };
+  var out = { sMax: u.sMax, sId: u.sId, laserMode: u.laserMode, plugin: u.plugin, now: false };
   if (typeof pluginContext.getFirmwareSetting !== 'function') return out;
   try {
     var mode = pluginContext.getFirmwareSetting('32');
     if (typeof mode !== 'number') return out;
     out.laserMode = mode === 1;
+    out.now = true;
     out.plugin = typeof pluginContext.getFirmwareSetting('350') === 'number';
     var full = fullPower(pluginContext.getFirmwareSetting('30'), pluginContext.getFirmwareSetting('730'), cfg.laser ? cfg.laser.output : 'auto');
     if (full.sMax !== null) { out.sMax = full.sMax; out.sId = full.id; }
@@ -1181,7 +1206,7 @@ function onGcodeProgramLoad(content, context, settings) {
     var file = context && context.filename ? String(context.filename) : '';
     u.lastCheck = { at: Date.now(), file: text(file, '', 120), report: report };
     saveUsage(u);
-    if (cfg.noticeOnLoad && !report.ok && typeof pluginContext.showNotice === 'function') {
+    if (cfg.noticeOnLoad && !report.ok && !report.router && typeof pluginContext.showNotice === 'function') {
       pluginContext.showNotice('Plasma & Laser Control', 'This program has problems for a ' + (cfg.tool === 'laser' ? 'laser' : 'plasma') + ' cut. Open Plasma & Laser Control to see them.', { Problem: report.errors[0] });
     }
   } catch (e) { /* the program loads unchanged whatever happens here */ }
@@ -1197,10 +1222,11 @@ function onAfterJobEnd(settings) {
     var completed = st.jobStatus === 'completed';
     var upto = completed ? 0 : num(st.line, 0, 0);
     if (!completed && upto === 0) return;
-    var used = countUsage(prog.text, prog.lineSec, upto);
-    if (!used.read || (used.pierces === 0 && used.arcSec === 0)) return;
     var cfg = settings && settings.tool ? settings : (CFG || {});
-    var u = loadUsage();
+    var u = loadUsage(), live = liveFirmware(u, cfg);
+    var used = countUsage(prog.text, prog.lineSec, upto, live.sMax);
+    if (!used.read || (used.pierces === 0 && used.arcSec === 0)) return;
+    if (cfg.tool === 'laser' && isRouterJob(used.signs, live)) return;      // cut with the router
     var due = addUsage(u, used, (u.lastCheck && u.lastCheck.file) || '', completed, Date.now(), cfg.tool);
     saveUsage(u);
     if (due.length && typeof pluginContext.showNotice === 'function') {
@@ -1248,7 +1274,7 @@ function handleRequest(p) {
     if (tool === 'laser' && p.laser && typeof p.laser === 'object') view.laser = sanitizeLaserConfig(p.laser);
     // ncSender's own values are newer than what the open window read.
     var live = liveFirmware(u, view);
-    var report = checkProgram(prog.text, view, { materialId: p.materialId ? String(p.materialId) : '', sMax: live.sMax, sId: live.sId, laserMode: live.laserMode, plugin: live.plugin });
+    var report = checkProgram(prog.text, view, { materialId: p.materialId ? String(p.materialId) : '', sMax: live.sMax, sId: live.sId, laserMode: live.laserMode, now: live.now, plugin: live.plugin });
     u.lastCheck = { at: Date.now(), file: (u.lastCheck && u.lastCheck.file) || '', report: report };
     saveUsage(u);
     return { ok: true, report: report, stamp: prog.stamp };

@@ -1009,6 +1009,52 @@ test('check on load: laser mode and full power as ncSender knows them now, not a
   assert.strictEqual(run(seen(true), {}), '', 'not connected: laser mode is not taken as off');
 });
 
+// ---------- 0.6.1 ----------
+const ROUTER = {
+  plunge: 'G21 G90\nG0 Z5.08\nM3 S18000\nG0 X0 Y0\nG1 Z-6 F500\nG2 X0 Y0 I-20 J0 F2500\nG0 Z5.08\nG0 X60\nG1 Z-6 F500\nG1 X90 F2500\nG0 Z5.08\nM5\nM30',
+  toolChange: 'G21 G90\nT10 M6\nS18000 M3\nG0 X0 Y0\nG0 Z20\nG1 X90 F2500\nM5\nM30',
+  zeroOnTheBed: 'G21 G90\nG0 Z25\nM3 S18000\nG0 X0 Y0\nG1 Z12 F500\nG1 X90 F2500\nG0 Z25\nM5\nM30',
+  inch: 'G20 G90\nG0 Z0.2\nM3 S18000\nG0 X0 Y0\nG1 Z-0.25 F20\nG1 X3 F100\nG0 Z0.2\nM5\nM30'
+};
+const REAL_LASER = {
+  m4: 'G21 G90\nM8\nG0 X0 Y0\nG0 Z0.8\nM4 S18000\nG1 X50 F1900\nG0 X60\nG1 X90\nM5\nM2',
+  m3: 'G21 G90\nM8\nG0 X0 Y0\nG0 Z8\nM3 S5000\nG4 P1\nG1 Z6 F500\nG1 X50 F1900\nM5\nM2',
+  m4Plunging: 'G21 G90\nM8\nG0 X0 Y0\nM4 S18000\nG1 Z-1 F500\nG1 X50 F1900\nM5\nM2'
+};
+const loadIn = (text, fw, storage) => {
+  const p = plugin({ fw, storage, program: { text, lineSec: text.split('\n').map((l) => (/^G[0-3]\b/.test(l) ? 2 : 0)) } }), cfg = p.ctx.buildInitialConfig({ tool: 'laser', noticeOnLoad: true });
+  assert.strictEqual(p.ctx.onGcodeProgramLoad(text, { filename: 'a.nc' }, cfg), text);
+  const report = p.store().lastCheck.report;
+  p.ctx.onAfterJobEnd(cfg);
+  return { notices: p.notices.length, report, sec: (p.store().laserTotal || { sec: 0 }).sec, p };
+};
+
+test('router programs with laser mode off: no notice and no laser time', () => {
+  for (const k of Object.keys(ROUTER)) {
+    const r = loadIn(ROUTER[k], { 30: 24000, 32: 0, 730: 1000 });
+    assert.deepStrictEqual([k, r.notices, r.sec, r.report.router], [k, 0, 0, true]);
+    assert(/looks like a router program/.test(r.report.info.join()), 'the window says why');
+  }
+});
+
+test('laser programs are still warned about, also with laser mode off, and router programs with it on', () => {
+  for (const k of Object.keys(REAL_LASER)) {
+    const r = loadIn(REAL_LASER[k], { 30: 24000, 32: 0, 730: 1000 });
+    assert(r.notices >= 1 && r.sec > 0 && !r.report.router && /S above/.test(r.report.errors.join()), k + JSON.stringify(r.report));
+  }
+  for (const k of Object.keys(ROUTER)) {
+    const on = loadIn(ROUTER[k], { 30: 24000, 32: 1, 730: 1000 });
+    assert(on.notices >= 1 && on.sec > 0 && !on.report.router, k + ': the laser is loaded, so this would burn');
+    for (const fw of [undefined, {}]) { const old = loadIn(ROUTER[k], fw, { v: 1, sMax: 1000, sId: '730', laserMode: false, plugin: false }); assert(old.notices >= 1 && !old.report.router, k + ': a saved laser mode is not trusted'); }
+  }
+});
+
+test('a plasma job is counted as before', () => {
+  const p = plugin({ fw: { 30: 1000, 32: 0 }, program: { text: ROUTER.toolChange, lineSec: ROUTER.toolChange.split('\n').map(() => 1) } });
+  p.ctx.onAfterJobEnd(p.ctx.buildInitialConfig({ tool: 'plasma' }));
+  assert.strictEqual(p.store().total.jobs, 1);
+});
+
 test('laser mode off: Ready to cut says how to load the laser', () => {
   const row = (tool, v) => PC.readiness({ tool, machine: { connected: true, status: 'Idle', homed: true, jobStatus: null }, firmware: PC.parseFirmware({ settings: { 30: '1000', 32: v, 350: '2' } }, tool), report: null, material: {}, materialName: 'x' }).filter((c) => c.label === 'Laser mode');
   assert(row('laser', '0')[0].state === 'warn' && /hold the Laser button/.test(row('laser', '0')[0].note));
